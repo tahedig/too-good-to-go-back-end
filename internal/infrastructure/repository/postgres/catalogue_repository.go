@@ -154,14 +154,19 @@ func (r *catalogueRepository) Search(ctx context.Context, p model.CatalogueSearc
 	if q := strings.TrimSpace(p.Query); q != "" {
 		like = "%" + escapeCatalogueLike(q) + "%"
 	}
+	rawQuery := strings.TrimSpace(p.RawQuery)
+	if rawQuery == "" {
+		rawQuery = strings.TrimSpace(p.Query)
+	}
 	ck := cursorArgs(p.Cursor, false) // key, id
-	// $1..$17, same order as scripts/catalogue/sql/catalogue_search.sql
+	// $1..$19, same order as scripts/catalogue/sql/catalogue_search.sql
 	rows, err := r.db.Query(ctx, sqlCatalogueSearch,
 		like, nilIfEmptyInts(p.CategoryIDs), nilIfBlank(p.Kind),
 		p.PriceMin, p.PriceMax, p.PickupFrom, p.PickupTo,
 		nilIfEmptyStrings(p.ExcludeAllergens), nilIfBlank(p.StorePublicID),
 		p.Lat, p.Lng, p.Sort, ck[0], ck[1],
 		p.UserID, p.Limit, p.RadiusKm,
+		nilIfBlank(rawQuery), nilIfBlank(p.QueryVector),
 	)
 	if err != nil {
 		return nil, err
