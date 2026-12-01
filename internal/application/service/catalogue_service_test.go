@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -71,7 +72,7 @@ func TestSearchDefaultsAndPaging(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if repo.lastSrch.Limit != 21 || repo.lastSrch.Sort != "newest" || repo.lastSrch.Query != "سنگک" {
+	if repo.lastSrch.Limit != 21 || repo.lastSrch.Sort != "relevance" || repo.lastSrch.Query != "سنگک" {
 		t.Fatalf("unexpected repo input: %+v", repo.lastSrch)
 	}
 	if len(res.Items) != 20 || !res.HasMore || res.NextCursor == nil {
@@ -79,7 +80,7 @@ func TestSearchDefaultsAndPaging(t *testing.T) {
 	}
 
 	// the cursor is accepted for the same sort and carries the last row's key and id
-	if _, err := svc.SearchOffers(context.Background(), dto.CatalogueQuery{Cursor: *res.NextCursor}); err != nil {
+	if _, err := svc.SearchOffers(context.Background(), dto.CatalogueQuery{Q: "سنگک", Cursor: *res.NextCursor}); err != nil {
 		t.Fatalf("cursor rejected: %v", err)
 	}
 	if c := repo.lastSrch.Cursor; c == nil || c.K1 != 119 || c.ID != 20 {
@@ -89,6 +90,52 @@ func TestSearchDefaultsAndPaging(t *testing.T) {
 	_, err = svc.SearchOffers(context.Background(), dto.CatalogueQuery{Cursor: *res.NextCursor, Sort: "price_asc"})
 	if err == nil || !strings.Contains(err.Error(), "cursor") {
 		t.Fatalf("cursor from another sort must be rejected, got %v", err)
+	}
+
+	// empty q without location defaults to newest
+	if _, err := svc.SearchOffers(context.Background(), dto.CatalogueQuery{}); err != nil {
+		t.Fatal(err)
+	}
+	if repo.lastSrch.Sort != "newest" {
+		t.Fatalf("want newest for empty query, got %s", repo.lastSrch.Sort)
+	}
+}
+
+type fakeEmbedder struct {
+	enabled bool
+	vec     []float32
+	err     error
+	lastIn  string
+}
+
+func (f *fakeEmbedder) Enabled() bool { return f.enabled }
+func (f *fakeEmbedder) Embed(_ context.Context, text string) ([]float32, error) {
+	f.lastIn = text
+	return f.vec, f.err
+}
+
+func TestSearchWithEmbeddingAndFallback(t *testing.T) {
+	repo := &fakeCatalogueRepo{}
+	emb := &fakeEmbedder{enabled: true, vec: []float32{0.5, 0.5}}
+	svc := NewCatalogueServiceWithEmbedding(repo, emb)
+
+	if _, err := svc.SearchOffers(context.Background(), dto.CatalogueQuery{Q: "شیرینی تازه"}); err != nil {
+		t.Fatal(err)
+	}
+	if emb.lastIn != "شیرینی تازه" {
+		t.Fatalf("embedder did not receive normalized query, got %q", emb.lastIn)
+	}
+	if repo.lastSrch.QueryVector == "" || repo.lastSrch.RawQuery != "شیرینی تازه" {
+		t.Fatalf("expected QueryVector and RawQuery to be populated, got %+v", repo.lastSrch)
+	}
+
+	// Embedding failure must fall back gracefully to keyword+trigram search
+	emb.err = errors.New("upstream timeout")
+	if _, err := svc.SearchOffers(context.Background(), dto.CatalogueQuery{Q: "نان"}); err != nil {
+		t.Fatalf("expected fallback on embedding error, got %v", err)
+	}
+	if repo.lastSrch.QueryVector != "" || repo.lastSrch.RawQuery != "نان" {
+		t.Fatalf("expected empty QueryVector on fallback, got %+v", repo.lastSrch)
 	}
 }
 

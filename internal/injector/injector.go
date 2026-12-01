@@ -10,6 +10,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/redis/go-redis/v9"
 
 	"github.com/tahedig/too-good-to-go/backend/internal/application/service"
 	serviceinterface "github.com/tahedig/too-good-to-go/backend/internal/application/service/interface"
@@ -46,6 +47,7 @@ type storage struct {
 	otps     repository.OTPRepository
 	limiter  serviceinterface.RateLimiter
 	checkers []serviceinterface.HealthChecker
+	redis    *redis.Client
 }
 
 const redisConnectTimeout = 5 * time.Second
@@ -80,6 +82,7 @@ func provideStorage(cfg *bootstrap.Config, log *slog.Logger) (*storage, func(), 
 		otps:     redisrepo.NewOTPRepository(client, cfg.RedisKeyPrefix),
 		limiter:  redisrepo.NewRateLimiter(client, cfg.RedisKeyPrefix),
 		checkers: []serviceinterface.HealthChecker{redisrepo.NewHealthChecker(client)},
+		redis:    client,
 	}, cleanup, nil
 }
 

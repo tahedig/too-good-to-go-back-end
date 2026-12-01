@@ -81,6 +81,15 @@ type Config struct {
 	// may call the API, e.g. the admin panel. Empty means no cross-origin
 	// access. In development it defaults to the Vite dev server.
 	CORSAllowedOrigins []string
+
+	// EmbeddingProvider selects the vector embedding backend for semantic search
+	// ("none", "openai", "gemini", or "ollama"). Defaults to "none" (keyword+trigram only).
+	EmbeddingProvider string
+	EmbeddingAPIKey   string
+	EmbeddingBaseURL  string
+	EmbeddingModel    string
+	EmbeddingTimeout  time.Duration
+	EmbeddingCacheTTL time.Duration
 }
 
 // Addr returns the host:port the HTTP server listens on.
@@ -128,6 +137,12 @@ func LoadConfig() (*Config, error) {
 		VendorPhones:        p.phones("VENDOR_PHONES"),
 		TrustedProxies:      p.list("TRUSTED_PROXIES"),
 		CORSAllowedOrigins:  p.origins("CORS_ALLOWED_ORIGINS"),
+		EmbeddingProvider:   p.oneOf("EMBEDDING_PROVIDER", "none", "none", "openai", "gemini", "ollama"),
+		EmbeddingAPIKey:     p.string("EMBEDDING_API_KEY", ""),
+		EmbeddingBaseURL:    p.string("EMBEDDING_BASE_URL", ""),
+		EmbeddingModel:      p.string("EMBEDDING_MODEL", ""),
+		EmbeddingTimeout:    p.duration("EMBEDDING_TIMEOUT", 3*time.Second),
+		EmbeddingCacheTTL:   p.duration("EMBEDDING_CACHE_TTL", 24*time.Hour),
 	}
 	if cfg.CORSAllowedOrigins == nil && cfg.AppEnv == EnvDevelopment {
 		cfg.CORSAllowedOrigins = []string{DevFrontendOrigin}

@@ -174,7 +174,7 @@ func (h *catalogueHandler) HomeLastChance(c *gin.Context) {
 // @Param        lat               query number   false "User latitude (fills distance_m)"
 // @Param        lng               query number   false "User longitude"
 // @Param        radius_km         query number   false "Only offers within this radius (needs lat & lng)" minimum(0) maximum(100)
-// @Param        sort              query string   false "Sort order" Enums(nearest,price_asc,price_desc,newest)
+// @Param        sort              query string   false "Sort order" Enums(relevance,nearest,price_asc,price_desc,newest)
 // @Param        limit             query int      false "Page size" minimum(1) maximum(50) default(20)
 // @Param        cursor            query string   false "next_cursor of the previous page"
 // @Param        X-Dev-User-Id     header int     false "DEV auth: users.id (fills is_favorite)"
@@ -245,7 +245,7 @@ func (h *catalogueHandler) OfferDetail(c *gin.Context) {
 // @Param        exclude_allergens query []string false "Hide offers containing ANY of these" Enums(gluten,dairy,egg,peanut,nuts,soy,fish,shellfish,sesame) collectionFormat(csv)
 // @Param        lat               query number   false "User latitude (fills distance_m)"
 // @Param        lng               query number   false "User longitude"
-// @Param        sort              query string   false "Sort order" Enums(nearest,price_asc,price_desc,newest)
+// @Param        sort              query string   false "Sort order" Enums(relevance,nearest,price_asc,price_desc,newest)
 // @Param        limit             query int      false "Page size" minimum(1) maximum(50) default(20)
 // @Param        cursor            query string   false "next_cursor of the previous page"
 // @Param        X-Dev-User-Id     header int     false "DEV auth: users.id (fills is_favorite)"
