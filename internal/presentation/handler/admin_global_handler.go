@@ -26,6 +26,7 @@ func NewAdminGlobalHandler(svc serviceinterface.AdminGlobalService) handlerinter
 // @Security BearerAuth
 // @Param search query string false "Search offer, store, or owner"
 // @Param status query string false "Offer status"
+// @Param category query int false "Category ID"
 // @Param page query int false "1-based page"
 // @Param limit query int false "Items per page (1-100)"
 // @Success 200 {object} dto.AdminGlobalOfferListResponse
@@ -60,6 +61,9 @@ func (h *adminGlobalHandler) ListOffers(c *gin.Context) {
 // @Security BearerAuth
 // @Param search query string false "Search order, customer, or store"
 // @Param status query string false "Order status"
+// @Param store_id query string false "Store public UUID"
+// @Param vendor_id query string false "Vendor public UUID"
+// @Param date query string false "Asia/Tehran date YYYY-MM-DD"
 // @Param page query int false "1-based page"
 // @Param limit query int false "Items per page (1-100)"
 // @Success 200 {object} dto.AdminGlobalOrderListResponse
@@ -191,6 +195,19 @@ func (h *adminGlobalHandler) GetCustomer(c *gin.Context) {
 }
 
 // ListCustomerOrders lists a customer's order history.
+// @Summary Customer order history (admin)
+// @Tags admin
+// @Produce json
+// @Security BearerAuth
+// @Param id path string true "Customer public UUID"
+// @Param search query string false "Search order/store/offer/customer"
+// @Param status query string false "Order status or active"
+// @Param page query int false "Page" minimum(1) maximum(1000000) default(1)
+// @Param limit query int false "Limit" minimum(1) maximum(100) default(20)
+// @Success 200 {object} dto.AdminGlobalOrderListResponse
+// @Failure 400 {object} dto.ErrorResponse
+// @Failure 404 {object} dto.ErrorResponse
+// @Router /admin/customers/{id}/orders [get]
 func (h *adminGlobalHandler) ListCustomerOrders(c *gin.Context) {
 	page, err := strconv.Atoi(c.DefaultQuery("page", "1"))
 	if err != nil {

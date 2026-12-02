@@ -43,6 +43,27 @@ definitions:
         example: 0
         type: integer
     type: object
+  dto.AdminCommissionOverrideRequest:
+    properties:
+      category_id:
+        type: integer
+      percent:
+        type: number
+    type: object
+  dto.AdminCommissionRequest:
+    properties:
+      category_overrides:
+        items:
+          $ref: '#/definitions/dto.AdminCommissionOverrideRequest'
+        type: array
+      default_percent:
+        type: number
+    type: object
+  dto.AdminCompleteSettlementRequest:
+    properties:
+      reference_code:
+        type: string
+    type: object
   dto.AdminCustomerListResponse:
     properties:
       items:
@@ -449,6 +470,19 @@ definitions:
         example: بسته غافلگیری نانوایی
         type: string
     type: object
+  dto.AdminOrderDetailItemResponse:
+    properties:
+      offer_id:
+        type: string
+      quantity:
+        type: integer
+      title:
+        type: string
+      unit_original_price:
+        type: integer
+      unit_price:
+        type: integer
+    type: object
   dto.AdminOrderDetailResponse:
     properties:
       cancel_deadline:
@@ -463,6 +497,10 @@ definitions:
         type: integer
       id:
         type: string
+      items:
+        items:
+          $ref: '#/definitions/dto.AdminOrderDetailItemResponse'
+        type: array
       offer_id:
         type: string
       offer_title:
@@ -484,6 +522,13 @@ definitions:
       vendor_id:
         type: string
       vendor_name:
+        type: string
+      vendor_owner_name:
+        type: string
+    type: object
+  dto.AdminRejectSettlementRequest:
+    properties:
+      reason:
         type: string
     type: object
   dto.AdminReservationBreakdownResponse:
@@ -515,6 +560,15 @@ definitions:
       total:
         example: 2
         type: integer
+    type: object
+  dto.AdminSettingsUpdateRequest:
+    properties:
+      cancel_window_hours:
+        type: integer
+      maintenance_mode:
+        type: boolean
+      support_phone:
+        type: string
     type: object
   dto.AdminStoreDetailResponse:
     properties:
@@ -656,6 +710,13 @@ definitions:
         type: boolean
       open_time:
         example: "08:00"
+        type: string
+    type: object
+  dto.AdminTicketUpdateRequest:
+    properties:
+      reply:
+        type: string
+      status:
         type: string
     type: object
   dto.AuthUserInfo:
@@ -2135,6 +2196,117 @@ definitions:
         example: "08:00"
         type: string
     type: object
+  model.AdminCategoryRate:
+    properties:
+      category_id:
+        type: integer
+      category_name:
+        type: string
+      percent:
+        type: number
+      updated_at:
+        type: string
+    type: object
+  model.AdminCommission:
+    properties:
+      category_overrides:
+        items:
+          $ref: '#/definitions/model.AdminCategoryRate'
+        type: array
+      default_percent:
+        type: number
+    type: object
+  model.AdminSettings:
+    properties:
+      cancel_window_hours:
+        type: integer
+      maintenance_mode:
+        type: boolean
+      support_phone:
+        type: string
+      updated_at:
+        type: string
+    type: object
+  model.AdminSettlement:
+    properties:
+      amount:
+        type: integer
+      bank_reference:
+        type: string
+      created_at:
+        type: string
+      iban:
+        type: string
+      id:
+        type: string
+      paid_at:
+        type: string
+      rejection_reason:
+        type: string
+      reviewed_at:
+        type: string
+      status:
+        type: string
+      store_name:
+        type: string
+      vendor_name:
+        type: string
+    type: object
+  model.AdminSubscription:
+    properties:
+      created_at:
+        type: string
+      ends_at:
+        type: string
+      id:
+        type: string
+      plan_code:
+        type: string
+      plan_name:
+        type: string
+      price_paid:
+        type: integer
+      review_note:
+        type: string
+      starts_at:
+        type: string
+      status:
+        type: string
+      vendor_name:
+        type: string
+    type: object
+  model.AdminTicket:
+    properties:
+      body:
+        type: string
+      created_at:
+        type: string
+      id:
+        type: string
+      messages:
+        items:
+          $ref: '#/definitions/model.AdminTicketMessage'
+        type: array
+      status:
+        type: string
+      subject:
+        type: string
+      updated_at:
+        type: string
+      user_name:
+        type: string
+    type: object
+  model.AdminTicketMessage:
+    properties:
+      author_name:
+        type: string
+      author_type:
+        type: string
+      body:
+        type: string
+      created_at:
+        type: string
+    type: object
 info:
   contact: {}
   description: REST API for the Too Good To Go application.
@@ -2192,6 +2364,56 @@ paths:
       summary: Customer detail (admin)
       tags:
       - admin
+  /admin/customers/{id}/orders:
+    get:
+      parameters:
+      - description: Customer public UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Search order/store/offer/customer
+        in: query
+        name: search
+        type: string
+      - description: Order status or active
+        in: query
+        name: status
+        type: string
+      - default: 1
+        description: Page
+        in: query
+        maximum: 1000000
+        minimum: 1
+        name: page
+        type: integer
+      - default: 20
+        description: Limit
+        in: query
+        maximum: 100
+        minimum: 1
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.AdminGlobalOrderListResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Customer order history (admin)
+      tags:
+      - admin
   /admin/dashboard:
     get:
       description: Returns admin-only platform totals for customers, vendors, stores,
@@ -2234,6 +2456,109 @@ paths:
       summary: Admin dashboard summary
       tags:
       - admin
+  /admin/finance/commission:
+    patch:
+      consumes:
+      - application/json
+      parameters:
+      - description: Commission settings
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/dto.AdminCommissionRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/model.AdminCommission'
+      security:
+      - BearerAuth: []
+      summary: Update commission settings (admin)
+      tags:
+      - admin
+  /admin/finance/settlements/{id}/complete:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Payout public UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Bank reference
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/dto.AdminCompleteSettlementRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/model.AdminSettlement'
+      security:
+      - BearerAuth: []
+      summary: Complete settlement (admin)
+      tags:
+      - admin
+  /admin/finance/settlements/{id}/reject:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Payout public UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Rejection reason
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/dto.AdminRejectSettlementRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/model.AdminSettlement'
+      security:
+      - BearerAuth: []
+      summary: Reject settlement (admin)
+      tags:
+      - admin
+  /admin/finance/subscriptions/{id}/approve-upgrade:
+    post:
+      parameters:
+      - description: Subscription public UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/model.AdminSubscription'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Approve subscription upgrade (admin)
+      tags:
+      - admin
   /admin/offers:
     get:
       parameters:
@@ -2245,6 +2570,10 @@ paths:
         in: query
         name: status
         type: string
+      - description: Category ID
+        in: query
+        name: category
+        type: integer
       - description: 1-based page
         in: query
         name: page
@@ -2352,6 +2681,18 @@ paths:
         in: query
         name: status
         type: string
+      - description: Store public UUID
+        in: query
+        name: store_id
+        type: string
+      - description: Vendor public UUID
+        in: query
+        name: vendor_id
+        type: string
+      - description: Asia/Tehran date YYYY-MM-DD
+        in: query
+        name: date
+        type: string
       - description: 1-based page
         in: query
         name: page
@@ -2390,6 +2731,29 @@ paths:
       security:
       - BearerAuth: []
       summary: Global order detail (admin)
+      tags:
+      - admin
+  /admin/settings:
+    patch:
+      consumes:
+      - application/json
+      parameters:
+      - description: Settings
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/dto.AdminSettingsUpdateRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/model.AdminSettings'
+      security:
+      - BearerAuth: []
+      summary: Update admin settings
       tags:
       - admin
   /admin/stores:
@@ -2704,6 +3068,34 @@ paths:
       security:
       - BearerAuth: []
       summary: Get store seller subscription (admin)
+      tags:
+      - admin
+  /admin/support/tickets/{id}/reply:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Ticket public UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Reply and status
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/dto.AdminTicketUpdateRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/model.AdminTicket'
+      security:
+      - BearerAuth: []
+      summary: Reply to support ticket (admin)
       tags:
       - admin
   /admin/vendors:

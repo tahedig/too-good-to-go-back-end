@@ -98,6 +98,81 @@ const docTemplate = `{
                 }
             }
         },
+        "/admin/customers/{id}/orders": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Customer order history (admin)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Customer public UUID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Search order/store/offer/customer",
+                        "name": "search",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Order status or active",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "maximum": 1000000,
+                        "minimum": 1,
+                        "type": "integer",
+                        "default": 1,
+                        "description": "Page",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "maximum": 100,
+                        "minimum": 1,
+                        "type": "integer",
+                        "default": 20,
+                        "description": "Limit",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.AdminGlobalOrderListResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/admin/dashboard": {
             "get": {
                 "security": [
@@ -161,6 +236,173 @@ const docTemplate = `{
                 }
             }
         },
+        "/admin/finance/commission": {
+            "patch": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Update commission settings (admin)",
+                "parameters": [
+                    {
+                        "description": "Commission settings",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.AdminCommissionRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/model.AdminCommission"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/finance/settlements/{id}/complete": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Complete settlement (admin)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Payout public UUID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Bank reference",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.AdminCompleteSettlementRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/model.AdminSettlement"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/finance/settlements/{id}/reject": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Reject settlement (admin)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Payout public UUID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Rejection reason",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.AdminRejectSettlementRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/model.AdminSettlement"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/finance/subscriptions/{id}/approve-upgrade": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Approve subscription upgrade (admin)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Subscription public UUID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/model.AdminSubscription"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/admin/offers": {
             "get": {
                 "security": [
@@ -186,6 +428,12 @@ const docTemplate = `{
                         "type": "string",
                         "description": "Offer status",
                         "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Category ID",
+                        "name": "category",
                         "in": "query"
                     },
                     {
@@ -359,6 +607,24 @@ const docTemplate = `{
                         "in": "query"
                     },
                     {
+                        "type": "string",
+                        "description": "Store public UUID",
+                        "name": "store_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Vendor public UUID",
+                        "name": "vendor_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Asia/Tehran date YYYY-MM-DD",
+                        "name": "date",
+                        "in": "query"
+                    },
+                    {
                         "type": "integer",
                         "description": "1-based page",
                         "name": "page",
@@ -409,6 +675,44 @@ const docTemplate = `{
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/dto.AdminOrderDetailResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/settings": {
+            "patch": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Update admin settings",
+                "parameters": [
+                    {
+                        "description": "Settings",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.AdminSettingsUpdateRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/model.AdminSettings"
                         }
                     }
                 }
@@ -889,6 +1193,51 @@ const docTemplate = `{
                         "description": "Not Found",
                         "schema": {
                             "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/support/tickets/{id}/reply": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Reply to support ticket (admin)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Ticket public UUID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Reply and status",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.AdminTicketUpdateRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/model.AdminTicket"
                         }
                     }
                 }
@@ -3565,6 +3914,39 @@ const docTemplate = `{
                 }
             }
         },
+        "dto.AdminCommissionOverrideRequest": {
+            "type": "object",
+            "properties": {
+                "category_id": {
+                    "type": "integer"
+                },
+                "percent": {
+                    "type": "number"
+                }
+            }
+        },
+        "dto.AdminCommissionRequest": {
+            "type": "object",
+            "properties": {
+                "category_overrides": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.AdminCommissionOverrideRequest"
+                    }
+                },
+                "default_percent": {
+                    "type": "number"
+                }
+            }
+        },
+        "dto.AdminCompleteSettlementRequest": {
+            "type": "object",
+            "properties": {
+                "reference_code": {
+                    "type": "string"
+                }
+            }
+        },
         "dto.AdminCustomerListResponse": {
             "type": "object",
             "properties": {
@@ -4168,6 +4550,26 @@ const docTemplate = `{
                 }
             }
         },
+        "dto.AdminOrderDetailItemResponse": {
+            "type": "object",
+            "properties": {
+                "offer_id": {
+                    "type": "string"
+                },
+                "quantity": {
+                    "type": "integer"
+                },
+                "title": {
+                    "type": "string"
+                },
+                "unit_original_price": {
+                    "type": "integer"
+                },
+                "unit_price": {
+                    "type": "integer"
+                }
+            }
+        },
         "dto.AdminOrderDetailResponse": {
             "type": "object",
             "properties": {
@@ -4188,6 +4590,12 @@ const docTemplate = `{
                 },
                 "id": {
                     "type": "string"
+                },
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.AdminOrderDetailItemResponse"
+                    }
                 },
                 "offer_id": {
                     "type": "string"
@@ -4220,6 +4628,17 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "vendor_name": {
+                    "type": "string"
+                },
+                "vendor_owner_name": {
+                    "type": "string"
+                }
+            }
+        },
+        "dto.AdminRejectSettlementRequest": {
+            "type": "object",
+            "properties": {
+                "reason": {
                     "type": "string"
                 }
             }
@@ -4262,6 +4681,20 @@ const docTemplate = `{
                 "total": {
                     "type": "integer",
                     "example": 2
+                }
+            }
+        },
+        "dto.AdminSettingsUpdateRequest": {
+            "type": "object",
+            "properties": {
+                "cancel_window_hours": {
+                    "type": "integer"
+                },
+                "maintenance_mode": {
+                    "type": "boolean"
+                },
+                "support_phone": {
+                    "type": "string"
                 }
             }
         },
@@ -4459,6 +4892,17 @@ const docTemplate = `{
                 "open_time": {
                     "type": "string",
                     "example": "08:00"
+                }
+            }
+        },
+        "dto.AdminTicketUpdateRequest": {
+            "type": "object",
+            "properties": {
+                "reply": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
                 }
             }
         },
@@ -6531,6 +6975,176 @@ const docTemplate = `{
                 "open_time": {
                     "type": "string",
                     "example": "08:00"
+                }
+            }
+        },
+        "model.AdminCategoryRate": {
+            "type": "object",
+            "properties": {
+                "category_id": {
+                    "type": "integer"
+                },
+                "category_name": {
+                    "type": "string"
+                },
+                "percent": {
+                    "type": "number"
+                },
+                "updated_at": {
+                    "type": "string"
+                }
+            }
+        },
+        "model.AdminCommission": {
+            "type": "object",
+            "properties": {
+                "category_overrides": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.AdminCategoryRate"
+                    }
+                },
+                "default_percent": {
+                    "type": "number"
+                }
+            }
+        },
+        "model.AdminSettings": {
+            "type": "object",
+            "properties": {
+                "cancel_window_hours": {
+                    "type": "integer"
+                },
+                "maintenance_mode": {
+                    "type": "boolean"
+                },
+                "support_phone": {
+                    "type": "string"
+                },
+                "updated_at": {
+                    "type": "string"
+                }
+            }
+        },
+        "model.AdminSettlement": {
+            "type": "object",
+            "properties": {
+                "amount": {
+                    "type": "integer"
+                },
+                "bank_reference": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "iban": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "paid_at": {
+                    "type": "string"
+                },
+                "rejection_reason": {
+                    "type": "string"
+                },
+                "reviewed_at": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "store_name": {
+                    "type": "string"
+                },
+                "vendor_name": {
+                    "type": "string"
+                }
+            }
+        },
+        "model.AdminSubscription": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "ends_at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "plan_code": {
+                    "type": "string"
+                },
+                "plan_name": {
+                    "type": "string"
+                },
+                "price_paid": {
+                    "type": "integer"
+                },
+                "review_note": {
+                    "type": "string"
+                },
+                "starts_at": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "vendor_name": {
+                    "type": "string"
+                }
+            }
+        },
+        "model.AdminTicket": {
+            "type": "object",
+            "properties": {
+                "body": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "messages": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.AdminTicketMessage"
+                    }
+                },
+                "status": {
+                    "type": "string"
+                },
+                "subject": {
+                    "type": "string"
+                },
+                "updated_at": {
+                    "type": "string"
+                },
+                "user_name": {
+                    "type": "string"
+                }
+            }
+        },
+        "model.AdminTicketMessage": {
+            "type": "object",
+            "properties": {
+                "author_name": {
+                    "type": "string"
+                },
+                "author_type": {
+                    "type": "string"
+                },
+                "body": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
                 }
             }
         }

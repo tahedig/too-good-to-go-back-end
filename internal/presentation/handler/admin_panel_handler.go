@@ -94,6 +94,15 @@ func (h *adminPanelHandler) ListSubscriptions(c *gin.Context) {
 	c.JSON(http.StatusOK, result)
 }
 
+// ApproveSubscriptionUpgrade approves a pending subscription upgrade without a request body.
+// @Summary Approve subscription upgrade (admin)
+// @Tags admin
+// @Produce json
+// @Security BearerAuth
+// @Param id path string true "Subscription public UUID"
+// @Success 200 {object} model.AdminSubscription
+// @Failure 409 {object} dto.ErrorResponse
+// @Router /admin/finance/subscriptions/{id}/approve-upgrade [post]
 func (h *adminPanelHandler) ApproveSubscriptionUpgrade(c *gin.Context) {
 	result, err := h.svc.ReviewSubscription(c.Request.Context(), c.Param("id"), "active", "", adminAudit(c))
 	if err != nil {
@@ -160,6 +169,16 @@ func (h *adminPanelHandler) ApproveSettlement(c *gin.Context) {
 	c.JSON(http.StatusOK, result)
 }
 
+// RejectSettlement rejects a pending payout.
+// @Summary Reject settlement (admin)
+// @Tags admin
+// @Accept json
+// @Produce json
+// @Security BearerAuth
+// @Param id path string true "Payout public UUID"
+// @Param body body dto.AdminRejectSettlementRequest true "Rejection reason"
+// @Success 200 {object} model.AdminSettlement
+// @Router /admin/finance/settlements/{id}/reject [post]
 func (h *adminPanelHandler) RejectSettlement(c *gin.Context) {
 	var req dto.AdminRejectSettlementRequest
 	if err := bindJSON(c, &req); err != nil {
@@ -174,6 +193,16 @@ func (h *adminPanelHandler) RejectSettlement(c *gin.Context) {
 	c.JSON(http.StatusOK, result)
 }
 
+// CompleteSettlement marks an approved payout paid.
+// @Summary Complete settlement (admin)
+// @Tags admin
+// @Accept json
+// @Produce json
+// @Security BearerAuth
+// @Param id path string true "Payout public UUID"
+// @Param body body dto.AdminCompleteSettlementRequest true "Bank reference"
+// @Success 200 {object} model.AdminSettlement
+// @Router /admin/finance/settlements/{id}/complete [post]
 func (h *adminPanelHandler) CompleteSettlement(c *gin.Context) {
 	var req dto.AdminCompleteSettlementRequest
 	if err := bindJSON(c, &req); err != nil {
@@ -198,6 +227,15 @@ func (h *adminPanelHandler) GetCommission(c *gin.Context) {
 	c.JSON(http.StatusOK, result)
 }
 
+// SetCommission updates the platform default and category overrides atomically.
+// @Summary Update commission settings (admin)
+// @Tags admin
+// @Accept json
+// @Produce json
+// @Security BearerAuth
+// @Param body body dto.AdminCommissionRequest true "Commission settings"
+// @Success 200 {object} model.AdminCommission
+// @Router /admin/finance/commission [patch]
 func (h *adminPanelHandler) SetCommission(c *gin.Context) {
 	var req dto.AdminCommissionRequest
 	if err := bindJSON(c, &req); err != nil {
@@ -244,6 +282,16 @@ func (h *adminPanelHandler) GetTicket(c *gin.Context) {
 	c.JSON(http.StatusOK, result)
 }
 
+// UpdateTicket replies to a support ticket and updates its status.
+// @Summary Reply to support ticket (admin)
+// @Tags admin
+// @Accept json
+// @Produce json
+// @Security BearerAuth
+// @Param id path string true "Ticket public UUID"
+// @Param body body dto.AdminTicketUpdateRequest true "Reply and status"
+// @Success 200 {object} model.AdminTicket
+// @Router /admin/support/tickets/{id}/reply [post]
 func (h *adminPanelHandler) UpdateTicket(c *gin.Context) {
 	var req dto.AdminTicketUpdateRequest
 	if err := bindJSON(c, &req); err != nil {
@@ -268,6 +316,15 @@ func (h *adminPanelHandler) ListSettings(c *gin.Context) {
 	c.JSON(http.StatusOK, result)
 }
 
+// UpdateSetting atomically updates the provided platform settings.
+// @Summary Update admin settings
+// @Tags admin
+// @Accept json
+// @Produce json
+// @Security BearerAuth
+// @Param body body dto.AdminSettingsUpdateRequest true "Settings"
+// @Success 200 {object} model.AdminSettings
+// @Router /admin/settings [patch]
 func (h *adminPanelHandler) UpdateSetting(c *gin.Context) {
 	var req dto.AdminSettingsUpdateRequest
 	if err := bindJSON(c, &req); err != nil {
