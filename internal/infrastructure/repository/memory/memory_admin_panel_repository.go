@@ -452,7 +452,6 @@ func (r *AdminPanelRepository) UpdateSettings(_ context.Context, values map[stri
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	changed := make([]string, 0, len(values))
 	now := time.Now().UTC()
 	for key, value := range values {
 		item, ok := r.settings[key]
@@ -466,7 +465,6 @@ func (r *AdminPanelRepository) UpdateSettings(_ context.Context, values map[stri
 		item.Value = decoded
 		item.UpdatedAt = now
 		r.settings[key] = item
-		changed = append(changed, key)
 	}
 	r.addAuditLocked(audit)
 	return r.listSettingsLocked(), nil

@@ -259,9 +259,10 @@ JOIN subscription_plans sp ON sp.id=vs.plan_id WHERE vs.public_id=$1::uuid`, id)
 func (r *adminPanelRepository) GetFinanceOverview(ctx context.Context, period string) (*model.AdminFinanceOverview, error) {
 	var item model.AdminFinanceOverview
 	days := 30
-	if period == "week" {
+	switch period {
+	case "week":
 		days = 7
-	} else if period == "quarter" {
+	case "quarter":
 		days = 90
 	}
 	err := r.pool.QueryRow(ctx, `
