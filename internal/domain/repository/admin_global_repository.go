@@ -10,10 +10,14 @@ import (
 var ErrAdminGlobalNotFound = errors.New("admin global entity not found")
 
 type AdminGlobalListQuery struct {
-	Search string
-	Status string
-	Page   int
-	Limit  int
+	Search     string
+	Status     string
+	Page       int
+	Limit      int
+	StoreID    string
+	VendorID   string
+	Date       string
+	CategoryID int16
 }
 
 type AdminOfferPage struct {

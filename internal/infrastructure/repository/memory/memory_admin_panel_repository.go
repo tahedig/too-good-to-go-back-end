@@ -45,6 +45,13 @@ func NewAdminPanelRepository() *AdminPanelRepository {
 
 var _ repository.AdminPanelRepository = (*AdminPanelRepository)(nil)
 
+func validateAdminAudit(audit model.AdminAudit) error {
+	if strings.TrimSpace(audit.AdminPublicID) == "" {
+		return repository.ErrAdminPublicUserNotFound
+	}
+	return nil
+}
+
 func (r *AdminPanelRepository) AddSubscription(item model.AdminSubscription) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -78,6 +85,9 @@ func (r *AdminPanelRepository) ListPlans(_ context.Context, page, limit int) ([]
 }
 
 func (r *AdminPanelRepository) SavePlan(_ context.Context, item model.AdminPlan, audit model.AdminAudit) (*model.AdminPlan, error) {
+	if err := validateAdminAudit(audit); err != nil {
+		return nil, err
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if item.ID == 0 {
@@ -95,12 +105,56 @@ func (r *AdminPanelRepository) SavePlan(_ context.Context, item model.AdminPlan,
 	return &copy, nil
 }
 
-func (r *AdminPanelRepository) ListSubscriptions(_ context.Context, status string, page, limit int) ([]model.AdminSubscription, int, error) {
+func (r *AdminPanelRepository) UpdatePlan(_ context.Context, id int16, update model.AdminPlanUpdate, audit model.AdminAudit) (*model.AdminPlan, error) {
+	if err := validateAdminAudit(audit); err != nil {
+		return nil, err
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	item, ok := r.plans[id]
+	if !ok {
+		return nil, repository.ErrAdminPanelNotFound
+	}
+	if update.Code != nil {
+		item.Code = *update.Code
+	}
+	if update.NameFa != nil {
+		item.NameFa = *update.NameFa
+	}
+	if update.Description != nil {
+		item.Description = update.Description
+	}
+	if update.MonthlyPrice != nil {
+		item.MonthlyPrice = *update.MonthlyPrice
+	}
+	if update.CommissionRate != nil {
+		item.CommissionRate = *update.CommissionRate
+	}
+	if update.MaxStores != nil {
+		item.MaxStores = *update.MaxStores
+	}
+	if update.MaxActiveOffers != nil {
+		item.MaxActiveOffers = *update.MaxActiveOffers
+	}
+	if update.DurationDays != nil {
+		item.DurationDays = *update.DurationDays
+	}
+	if update.IsActive != nil {
+		item.IsActive = *update.IsActive
+	}
+	item.UpdatedAt = time.Now().UTC()
+	r.plans[id] = item
+	r.addAuditLocked(audit)
+	copy := item
+	return &copy, nil
+}
+
+func (r *AdminPanelRepository) ListSubscriptions(_ context.Context, status, search string, page, limit int) ([]model.AdminSubscription, int, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 	items := make([]model.AdminSubscription, 0, len(r.subscriptions))
 	for _, v := range r.subscriptions {
-		if status == "" || v.Status == status {
+		if (status == "" || v.Status == status) && (search == "" || strings.Contains(strings.ToLower(v.VendorName+" "+v.PlanName+" "+v.PlanCode), strings.ToLower(strings.ReplaceAll(search, `\\`, ``)))) {
 			items = append(items, v)
 		}
 	}
@@ -109,10 +163,16 @@ func (r *AdminPanelRepository) ListSubscriptions(_ context.Context, status strin
 }
 
 func (r *AdminPanelRepository) ReviewSubscription(_ context.Context, id, status, note string, audit model.AdminAudit) (*model.AdminSubscription, error) {
+	if err := validateAdminAudit(audit); err != nil {
+		return nil, err
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for i := range r.subscriptions {
 		if r.subscriptions[i].ID == id {
+			if r.subscriptions[i].Status != "pending_review" {
+				return nil, repository.ErrAdminPanelConflict
+			}
 			r.subscriptions[i].Status, r.subscriptions[i].ReviewNote = status, &note
 			r.subscriptions[i].CreatedAt = r.subscriptions[i].CreatedAt.UTC()
 			r.addAuditLocked(audit)
@@ -128,17 +188,18 @@ func (r *AdminPanelRepository) GetFinanceOverview(_ context.Context, period stri
 	defer r.mu.RUnlock()
 	out := &model.AdminFinanceOverview{Period: period, DailyRevenue: []model.AdminFinanceDaily{}}
 	for _, item := range r.transactions {
-		if item.Status != "completed" {
+		if item.Status != "paid" && item.Status != "ready" && item.Status != "completed" && item.Status != "no_show" {
 			continue
 		}
-		out.GrossRevenue += item.ItemsTotal
+		out.GrossRevenue += item.TotalAmount
 		out.PlatformCommission += item.CommissionAmount
 		out.VendorPayouts += item.VendorPayout
 		out.CompletedOrders++
 	}
 	for _, item := range r.settlements {
-		if item.Status == "pending" {
+		if item.Status == "pending" || item.Status == "approved" {
 			out.PendingSettlements += item.Amount
+			out.PendingSettlementCount++
 		}
 	}
 	for _, item := range r.subscriptions {
@@ -183,12 +244,24 @@ func (r *AdminPanelRepository) ListTransactions(_ context.Context, search string
 	return paginateAdminPanel(items, page, limit), len(items), nil
 }
 
-func (r *AdminPanelRepository) ListSettlements(_ context.Context, status string, page, limit int) ([]model.AdminSettlement, int, error) {
+func (r *AdminPanelRepository) ListSettlements(_ context.Context, status, search string, page, limit int) ([]model.AdminSettlement, int, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 	items := make([]model.AdminSettlement, 0, len(r.settlements))
 	for _, v := range r.settlements {
-		if status == "" || v.Status == status {
+		store := ""
+		if v.StoreName != nil {
+			store = *v.StoreName
+		}
+		ref := ""
+		if v.BankReference != nil {
+			ref = *v.BankReference
+		}
+		iban := ""
+		if v.IBAN != nil {
+			iban = *v.IBAN
+		}
+		if (status == "" || v.Status == status) && (search == "" || strings.Contains(strings.ToLower(v.VendorName+" "+store+" "+ref+" "+iban), strings.ToLower(strings.ReplaceAll(search, `\\`, ``)))) {
 			items = append(items, v)
 		}
 	}
@@ -197,10 +270,20 @@ func (r *AdminPanelRepository) ListSettlements(_ context.Context, status string,
 }
 
 func (r *AdminPanelRepository) ReviewSettlement(_ context.Context, id, status, bankReference, reason string, audit model.AdminAudit) (*model.AdminSettlement, error) {
+	if err := validateAdminAudit(audit); err != nil {
+		return nil, err
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for i := range r.settlements {
 		if r.settlements[i].ID == id {
+			expected := "pending"
+			if status == "paid" {
+				expected = "approved"
+			}
+			if r.settlements[i].Status != expected {
+				return nil, repository.ErrAdminPanelConflict
+			}
 			item := &r.settlements[i]
 			item.Status = status
 			if bankReference != "" {
@@ -230,7 +313,10 @@ func (r *AdminPanelRepository) GetCommission(_ context.Context) (*model.AdminCom
 	return &out, nil
 }
 
-func (r *AdminPanelRepository) SetCommission(_ context.Context, defaultRate *float64, categoryID *int16, rate *float64, audit model.AdminAudit) (*model.AdminCommission, error) {
+func (r *AdminPanelRepository) SetCommission(_ context.Context, defaultRate *float64, overrides []model.AdminCommissionOverride, audit model.AdminAudit) (*model.AdminCommission, error) {
+	if err := validateAdminAudit(audit); err != nil {
+		return nil, err
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if defaultRate != nil {
@@ -239,16 +325,23 @@ func (r *AdminPanelRepository) SetCommission(_ context.Context, defaultRate *flo
 		setting.Value, setting.UpdatedAt = *defaultRate, time.Now().UTC()
 		r.settings[setting.Key] = setting
 	}
-	if categoryID != nil && rate != nil {
-		found := false
+	for _, override := range overrides {
+		found := -1
 		for i := range r.commission.Categories {
-			if r.commission.Categories[i].CategoryID == *categoryID {
-				r.commission.Categories[i].Rate, r.commission.Categories[i].UpdatedAt = *rate, time.Now().UTC()
-				found = true
+			if r.commission.Categories[i].CategoryID == override.CategoryID {
+				found = i
+				break
 			}
 		}
-		if !found {
-			r.commission.Categories = append(r.commission.Categories, model.AdminCategoryRate{CategoryID: *categoryID, Rate: *rate, UpdatedAt: time.Now().UTC()})
+		if override.Percent == nil {
+			if found >= 0 {
+				r.commission.Categories = append(r.commission.Categories[:found], r.commission.Categories[found+1:]...)
+			}
+		} else if found >= 0 {
+			r.commission.Categories[found].Rate = *override.Percent
+			r.commission.Categories[found].UpdatedAt = time.Now().UTC()
+		} else {
+			r.commission.Categories = append(r.commission.Categories, model.AdminCategoryRate{CategoryID: override.CategoryID, Rate: *override.Percent, UpdatedAt: time.Now().UTC()})
 		}
 	}
 	r.addAuditLocked(audit)
@@ -257,12 +350,12 @@ func (r *AdminPanelRepository) SetCommission(_ context.Context, defaultRate *flo
 	return &out, nil
 }
 
-func (r *AdminPanelRepository) ListTickets(_ context.Context, status string, page, limit int) ([]model.AdminTicket, int, error) {
+func (r *AdminPanelRepository) ListTickets(_ context.Context, status, search string, page, limit int) ([]model.AdminTicket, int, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 	items := make([]model.AdminTicket, 0, len(r.tickets))
 	for _, v := range r.tickets {
-		if status == "" || v.Status == status {
+		if (status == "" || v.Status == status) && (search == "" || strings.Contains(strings.ToLower(v.Subject+" "+v.Body+" "+v.UserName), strings.ToLower(strings.ReplaceAll(search, `\\`, ``)))) {
 			items = append(items, v)
 		}
 	}
@@ -282,6 +375,9 @@ func (r *AdminPanelRepository) GetTicket(_ context.Context, id string) (*model.A
 }
 
 func (r *AdminPanelRepository) UpdateTicket(_ context.Context, id, status, message string, audit model.AdminAudit) (*model.AdminTicket, error) {
+	if err := validateAdminAudit(audit); err != nil {
+		return nil, err
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	item, ok := r.tickets[id]
@@ -304,18 +400,36 @@ func (r *AdminPanelRepository) UpdateTicket(_ context.Context, id, status, messa
 	return &item, nil
 }
 
-func (r *AdminPanelRepository) ListSettings(_ context.Context) ([]model.AdminSetting, error) {
+func (r *AdminPanelRepository) ListSettings(_ context.Context) (*model.AdminSettings, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
-	items := make([]model.AdminSetting, 0, len(r.settings))
-	for _, item := range r.settings {
-		items = append(items, item)
+	out := &model.AdminSettings{}
+	if item, ok := r.settings["support_phone"]; ok {
+		if v, ok := item.Value.(string); ok {
+			out.SupportPhone = v
+		}
 	}
-	sort.Slice(items, func(i, j int) bool { return items[i].Key < items[j].Key })
-	return items, nil
+	if item, ok := r.settings["cancel_window_hours"]; ok {
+		switch v := item.Value.(type) {
+		case float64:
+			out.CancelWindowHours = int(v)
+		case int:
+			out.CancelWindowHours = v
+		}
+	}
+	if item, ok := r.settings["maintenance_mode"]; ok {
+		if v, ok := item.Value.(bool); ok {
+			out.MaintenanceMode = v
+		}
+		out.UpdatedAt = item.UpdatedAt
+	}
+	return out, nil
 }
 
 func (r *AdminPanelRepository) UpdateSetting(_ context.Context, key string, value json.RawMessage, audit model.AdminAudit) (*model.AdminSetting, error) {
+	if err := validateAdminAudit(audit); err != nil {
+		return nil, err
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	item, ok := r.settings[key]
@@ -332,10 +446,66 @@ func (r *AdminPanelRepository) UpdateSetting(_ context.Context, key string, valu
 	return &item, nil
 }
 
-func (r *AdminPanelRepository) ListActivity(_ context.Context, page, limit int) ([]model.AdminActivity, int, error) {
+func (r *AdminPanelRepository) UpdateSettings(_ context.Context, values map[string]json.RawMessage, audit model.AdminAudit) (*model.AdminSettings, error) {
+	if err := validateAdminAudit(audit); err != nil {
+		return nil, err
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	changed := make([]string, 0, len(values))
+	now := time.Now().UTC()
+	for key, value := range values {
+		item, ok := r.settings[key]
+		if !ok {
+			return nil, repository.ErrAdminPanelNotFound
+		}
+		var decoded any
+		if err := json.Unmarshal(value, &decoded); err != nil {
+			return nil, err
+		}
+		item.Value = decoded
+		item.UpdatedAt = now
+		r.settings[key] = item
+		changed = append(changed, key)
+	}
+	r.addAuditLocked(audit)
+	return r.listSettingsLocked(), nil
+}
+
+func (r *AdminPanelRepository) listSettingsLocked() *model.AdminSettings {
+	out := &model.AdminSettings{}
+	if item, ok := r.settings["support_phone"]; ok {
+		if v, ok := item.Value.(string); ok {
+			out.SupportPhone = v
+		}
+		out.UpdatedAt = item.UpdatedAt
+	}
+	if item, ok := r.settings["cancel_window_hours"]; ok {
+		switch v := item.Value.(type) {
+		case float64:
+			out.CancelWindowHours = int(v)
+		case int:
+			out.CancelWindowHours = v
+		}
+	}
+	if item, ok := r.settings["maintenance_mode"]; ok {
+		if v, ok := item.Value.(bool); ok {
+			out.MaintenanceMode = v
+		}
+	}
+	return out
+}
+
+func (r *AdminPanelRepository) ListActivity(_ context.Context, search string, page, limit int) ([]model.AdminActivity, int, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
-	items := append([]model.AdminActivity(nil), r.activities...)
+	items := make([]model.AdminActivity, 0)
+	needle := strings.ToLower(strings.ReplaceAll(search, `\\`, ``))
+	for _, item := range r.activities {
+		if needle == "" || strings.Contains(strings.ToLower(item.AdminName+" "+item.Action+" "+item.EntityType+" "+item.EntityID), needle) {
+			items = append(items, item)
+		}
+	}
 	sort.Slice(items, func(i, j int) bool { return items[i].CreatedAt.After(items[j].CreatedAt) })
 	return paginateAdminPanel(items, page, limit), len(items), nil
 }
@@ -343,7 +513,7 @@ func (r *AdminPanelRepository) ListActivity(_ context.Context, page, limit int) 
 func (r *AdminPanelRepository) addAuditLocked(a model.AdminAudit) {
 	now := time.Now().UTC()
 	r.activities = append(r.activities, model.AdminActivity{
-		ID: uuid.NewString(), AdminName: "Admin", Action: a.Action, EntityType: a.EntityType,
+		ID: uuid.NewString(), AdminPublicID: a.AdminPublicID, AdminName: "Admin", Action: a.Action, EntityType: a.EntityType,
 		EntityID: a.EntityID, Details: a.Details, IP: stringPointer(a.IP), RequestID: stringPointer(a.RequestID), CreatedAt: now,
 	})
 }

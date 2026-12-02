@@ -3,14 +3,14 @@ package model
 import "time"
 
 type AdminAudit struct {
-	AdminUserID int64
-	Action      string
-	EntityType  string
-	EntityID    string
-	Details     map[string]any
-	IP          string
-	UserAgent   string
-	RequestID   string
+	AdminPublicID string
+	Action        string
+	EntityType    string
+	EntityID      string
+	Details       map[string]any
+	IP            string
+	UserAgent     string
+	RequestID     string
 }
 
 type AdminPlan struct {
@@ -26,6 +26,18 @@ type AdminPlan struct {
 	IsActive        bool      `json:"is_active"`
 	CreatedAt       time.Time `json:"created_at"`
 	UpdatedAt       time.Time `json:"updated_at"`
+}
+
+type AdminPlanUpdate struct {
+	Code            *string
+	NameFa          *string
+	Description     *string
+	MonthlyPrice    *int64
+	CommissionRate  *float64
+	MaxStores       *int16
+	MaxActiveOffers *int16
+	DurationDays    *int16
+	IsActive        *bool
 }
 
 type AdminSubscription struct {
@@ -72,25 +84,31 @@ type AdminSettlement struct {
 }
 
 type AdminFinanceOverview struct {
-	GrossRevenue        int64               `json:"gross_revenue"`
-	PlatformCommission  int64               `json:"platform_commission"`
-	VendorPayouts       int64               `json:"vendor_payouts"`
-	PendingSettlements  int64               `json:"pending_settlements"`
-	CompletedOrders     int64               `json:"completed_orders"`
-	ActiveSubscriptions int64               `json:"active_subscriptions"`
-	Period              string              `json:"period"`
-	DailyRevenue        []AdminFinanceDaily `json:"daily_revenue"`
+	GrossRevenue           int64               `json:"gross_revenue"`
+	PlatformCommission     int64               `json:"platform_commission"`
+	VendorPayouts          int64               `json:"vendor_payouts"`
+	PendingSettlements     int64               `json:"pending_settlements"`
+	PendingSettlementCount int64               `json:"pending_settlement_count"`
+	CompletedOrders        int64               `json:"completed_orders"`
+	ActiveSubscriptions    int64               `json:"active_subscriptions"`
+	Period                 string              `json:"period"`
+	DailyRevenue           []AdminFinanceDaily `json:"daily_revenue"`
 }
 
 type AdminCommission struct {
-	DefaultRate float64             `json:"default_rate"`
-	Categories  []AdminCategoryRate `json:"categories"`
+	DefaultRate float64             `json:"default_percent"`
+	Categories  []AdminCategoryRate `json:"category_overrides"`
+}
+
+type AdminCommissionOverride struct {
+	CategoryID int16
+	Percent    *float64
 }
 
 type AdminCategoryRate struct {
 	CategoryID int16     `json:"category_id"`
-	Name       string    `json:"name"`
-	Rate       float64   `json:"rate"`
+	Name       string    `json:"category_name"`
+	Rate       float64   `json:"percent"`
 	UpdatedAt  time.Time `json:"updated_at"`
 }
 
@@ -119,16 +137,24 @@ type AdminSetting struct {
 	UpdatedAt   time.Time `json:"updated_at"`
 }
 
+type AdminSettings struct {
+	SupportPhone      string    `json:"support_phone"`
+	CancelWindowHours int       `json:"cancel_window_hours"`
+	MaintenanceMode   bool      `json:"maintenance_mode"`
+	UpdatedAt         time.Time `json:"updated_at"`
+}
+
 type AdminActivity struct {
-	ID         string         `json:"id"`
-	AdminName  string         `json:"admin_name"`
-	Action     string         `json:"action"`
-	EntityType string         `json:"entity_type"`
-	EntityID   string         `json:"entity_id"`
-	Details    map[string]any `json:"details"`
-	IP         *string        `json:"ip,omitempty"`
-	RequestID  *string        `json:"request_id,omitempty"`
-	CreatedAt  time.Time      `json:"created_at"`
+	ID            string         `json:"id"`
+	AdminPublicID string         `json:"admin_public_id"`
+	AdminName     string         `json:"admin_name"`
+	Action        string         `json:"action"`
+	EntityType    string         `json:"entity_type"`
+	EntityID      string         `json:"entity_id"`
+	Details       map[string]any `json:"details"`
+	IP            *string        `json:"ip,omitempty"`
+	RequestID     *string        `json:"request_id,omitempty"`
+	CreatedAt     time.Time      `json:"created_at"`
 }
 
 type AdminFinanceDaily struct {

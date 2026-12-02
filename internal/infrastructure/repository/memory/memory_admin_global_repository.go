@@ -5,6 +5,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/tahedig/too-good-to-go/backend/internal/domain/model"
 	"github.com/tahedig/too-good-to-go/backend/internal/domain/repository"
@@ -51,6 +52,9 @@ func (r *AdminGlobalRepository) ListOffers(_ context.Context, q repository.Admin
 	all := append([]model.AdminOffer(nil), r.offers...)
 	summary := model.AdminOfferSummary{}
 	for _, offer := range all {
+		if q.CategoryID > 0 && offer.CategoryID != q.CategoryID {
+			continue
+		}
 		summary.Total++
 		if offer.Status == "active" {
 			summary.ActiveOffers++
@@ -73,7 +77,16 @@ func (r *AdminGlobalRepository) ListOffers(_ context.Context, q repository.Admin
 	}
 	filtered := make([]model.AdminOffer, 0)
 	for _, offer := range all {
-		if q.Status != "" && offer.Status != q.Status {
+		if q.CategoryID > 0 && offer.CategoryID != q.CategoryID {
+			continue
+		}
+		if q.Status == "active" && offer.Status != "active" {
+			continue
+		}
+		if q.Status == "inactive" && offer.Status == "active" {
+			continue
+		}
+		if q.Status != "" && q.Status != "active" && q.Status != "inactive" && offer.Status != q.Status {
 			continue
 		}
 		if !containsAny(q.Search, offer.Title, offer.StoreName, offer.OwnerName) {
@@ -92,6 +105,15 @@ func (r *AdminGlobalRepository) ListOrders(_ context.Context, q repository.Admin
 	all := append([]model.AdminGlobalOrder(nil), r.orders...)
 	summary := model.AdminOrderSummary{}
 	for _, order := range all {
+		if q.StoreID != "" && order.StoreID != q.StoreID {
+			continue
+		}
+		if q.VendorID != "" && order.VendorID != q.VendorID {
+			continue
+		}
+		if q.Date != "" && order.CreatedAt.In(time.FixedZone("Asia/Tehran", 3*60*60+30*60)).Format("2006-01-02") != q.Date {
+			continue
+		}
 		summary.Total++
 		if order.Status == "pending_payment" || order.Status == "paid" || order.Status == "ready" {
 			summary.ActiveReservations++
@@ -122,7 +144,10 @@ func (r *AdminGlobalRepository) ListOrders(_ context.Context, q repository.Admin
 	}
 	filtered := make([]model.AdminGlobalOrder, 0)
 	for _, order := range all {
-		if q.Status != "" && order.Status != q.Status {
+		if q.Status == "active" && order.Status != "pending_payment" && order.Status != "paid" && order.Status != "ready" {
+			continue
+		}
+		if q.Status != "" && q.Status != "active" && order.Status != q.Status {
 			continue
 		}
 		if !containsAny(q.Search, order.ID, order.StoreName, order.CustomerName, order.CustomerPhone, order.CustomerID) {
@@ -188,6 +213,7 @@ func (r *AdminGlobalRepository) GetOrder(_ context.Context, id string) (*model.A
 				StoreID: order.StoreID, StoreName: order.StoreName,
 				CustomerID: order.CustomerID, FinalTotal: order.TotalAmount,
 				DeliveryStatus: delivery, CreatedAt: order.CreatedAt,
+				Items: []model.AdminOrderDetailItem{},
 			}, nil
 		}
 	}

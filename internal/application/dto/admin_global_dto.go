@@ -88,23 +88,33 @@ type AdminCustomerListResponse struct {
 }
 
 type AdminOrderDetailResponse struct {
-	ID             string     `json:"id"`
-	Status         string     `json:"status"`
-	OfferID        string     `json:"offer_id"`
-	OfferTitle     string     `json:"offer_title"`
-	Quantity       int        `json:"quantity"`
-	StoreID        string     `json:"store_id"`
-	StoreName      string     `json:"store_name"`
-	VendorID       string     `json:"vendor_id"`
-	VendorName     string     `json:"vendor_name"`
-	UnitPrice      int64      `json:"unit_price"`
-	OriginalTotal  int64      `json:"original_total"`
-	FinalTotal     int64      `json:"final_total"`
-	PaymentStatus  *string    `json:"payment_status"`
-	DeliveryStatus string     `json:"delivery_status"`
-	CancelDeadline *time.Time `json:"cancel_deadline"`
-	CustomerID     string     `json:"customer_id"`
-	CreatedAt      time.Time  `json:"created_at"`
+	ID              string                         `json:"id"`
+	Status          string                         `json:"status"`
+	OfferID         string                         `json:"offer_id"`
+	OfferTitle      string                         `json:"offer_title"`
+	Quantity        int                            `json:"quantity"`
+	StoreID         string                         `json:"store_id"`
+	StoreName       string                         `json:"store_name"`
+	VendorID        string                         `json:"vendor_id"`
+	VendorName      string                         `json:"vendor_name"`
+	VendorOwnerName string                         `json:"vendor_owner_name"`
+	Items           []AdminOrderDetailItemResponse `json:"items"`
+	UnitPrice       int64                          `json:"unit_price"`
+	OriginalTotal   int64                          `json:"original_total"`
+	FinalTotal      int64                          `json:"final_total"`
+	PaymentStatus   *string                        `json:"payment_status"`
+	DeliveryStatus  string                         `json:"delivery_status"`
+	CancelDeadline  *time.Time                     `json:"cancel_deadline"`
+	CustomerID      string                         `json:"customer_id"`
+	CreatedAt       time.Time                      `json:"created_at"`
+}
+
+type AdminOrderDetailItemResponse struct {
+	OfferID           string `json:"offer_id"`
+	Title             string `json:"title"`
+	Quantity          int    `json:"quantity"`
+	UnitPrice         int64  `json:"unit_price"`
+	UnitOriginalPrice int64  `json:"unit_original_price"`
 }
 
 type AdminCustomerProfileResponse struct {

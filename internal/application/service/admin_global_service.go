@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strconv"
 	"strings"
+	"time"
 
 	serviceinterface "github.com/tahedig/too-good-to-go/backend/internal/application/service/interface"
 	"github.com/tahedig/too-good-to-go/backend/internal/domain/exception"
@@ -43,7 +44,7 @@ func (s *adminGlobalService) ListOffers(ctx context.Context, in serviceinterface
 func (s *adminGlobalService) ListOrders(ctx context.Context, in serviceinterface.AdminGlobalListInput) (*repository.AdminOrderPage, error) {
 	q, err := normalizeAdminGlobalQuery(in, map[string]bool{
 		"pending_payment": true, "paid": true, "ready": true, "completed": true,
-		"cancelled": true, "expired": true, "no_show": true,
+		"cancelled": true, "expired": true, "no_show": true, "active": true,
 	})
 	if err != nil {
 		return nil, err
@@ -130,31 +131,66 @@ func normalizeAdminGlobalQuery(in serviceinterface.AdminGlobalListInput, statuse
 	page, limit := 1, adminGlobalDefaultLimit
 	if in.Page != "" {
 		n, err := strconv.Atoi(in.Page)
-		if err != nil || n < 1 || n > int(^uint(0)>>1)/adminGlobalMaxLimit {
-			fields = append(fields, exception.FieldError{Field: "page", Message: "must be at least 1"})
-		} else {
-			page = n
+		if err != nil {
+			fields = append(fields, exception.FieldError{Field: "page", Message: "شماره صفحه باید عدد صحیح باشد"})
+			n = 1
 		}
+		page = n
 	}
 	if in.Limit != "" {
 		n, err := strconv.Atoi(in.Limit)
-		if err != nil || n < 1 || n > adminGlobalMaxLimit {
-			fields = append(fields, exception.FieldError{Field: "limit", Message: "must be between 1 and 100"})
-		} else {
-			limit = n
+		if err != nil {
+			fields = append(fields, exception.FieldError{Field: "limit", Message: "اندازه صفحه باید عدد صحیح باشد"})
+			n = adminGlobalDefaultLimit
+		}
+		limit = n
+	}
+	page, limit, pageFields := ParseAdminPagination(page, limit)
+	fields = append(fields, pageFields...)
+	status := strings.TrimSpace(in.Status)
+	if _, ok := statuses["active"]; ok && status == "active" {
+		status = "active"
+	} else if status != "" && status != "active" && !statuses[status] {
+		fields = append(fields, exception.FieldError{Field: "status", Message: "وضعیت فیلتر معتبر نیست"})
+	}
+	search, searchFields := NormalizeAdminSearch(in.Search)
+	fields = append(fields, searchFields...)
+	search = EscapeAdminSearch(search)
+
+	storeID := strings.TrimSpace(in.StoreID)
+	if storeID != "" && !security.IsID(storeID) {
+		fields = append(fields, exception.FieldError{Field: "store_id", Message: "شناسه فروشگاه نامعتبر است"})
+	}
+	vendorID := strings.TrimSpace(in.VendorID)
+	if vendorID != "" && !security.IsID(vendorID) {
+		fields = append(fields, exception.FieldError{Field: "vendor_id", Message: "شناسه فروشنده نامعتبر است"})
+	}
+	date := strings.TrimSpace(in.Date)
+	if date != "" {
+		if _, err := time.Parse("2006-01-02", date); err != nil {
+			fields = append(fields, exception.FieldError{Field: "date", Message: "تاریخ باید با قالب YYYY-MM-DD باشد"})
 		}
 	}
-	status := strings.TrimSpace(in.Status)
-	if status != "" && !statuses[status] {
-		fields = append(fields, exception.FieldError{Field: "status", Message: "must be a valid status"})
+	var categoryID int16
+	if strings.TrimSpace(in.Category) != "" {
+		n, err := strconv.ParseInt(strings.TrimSpace(in.Category), 10, 16)
+		if err != nil || n < 1 {
+			fields = append(fields, exception.FieldError{Field: "category", Message: "شناسه دسته‌بندی باید عدد مثبت باشد"})
+		} else {
+			categoryID = int16(n)
+		}
 	}
 	if len(fields) > 0 {
 		return repository.AdminGlobalListQuery{}, exception.NewBadRequest("invalid admin list query", fields)
 	}
 	return repository.AdminGlobalListQuery{
-		Search: strings.TrimSpace(in.Search),
-		Status: status,
-		Page:   page,
-		Limit:  limit,
+		Search:     search,
+		Status:     status,
+		Page:       page,
+		Limit:      limit,
+		StoreID:    storeID,
+		VendorID:   vendorID,
+		Date:       date,
+		CategoryID: categoryID,
 	}, nil
 }

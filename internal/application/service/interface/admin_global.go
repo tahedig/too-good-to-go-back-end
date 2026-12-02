@@ -8,10 +8,14 @@ import (
 )
 
 type AdminGlobalListInput struct {
-	Search string
-	Status string
-	Page   string
-	Limit  string
+	Search   string
+	Status   string
+	Page     string
+	Limit    string
+	StoreID  string
+	VendorID string
+	Date     string
+	Category string
 }
 
 type AdminGlobalService interface {

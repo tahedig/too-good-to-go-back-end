@@ -7,12 +7,12 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/tahedig/too-good-to-go/backend/internal/application/dto"
+	adminservice "github.com/tahedig/too-good-to-go/backend/internal/application/service"
 	serviceinterface "github.com/tahedig/too-good-to-go/backend/internal/application/service/interface"
 	"github.com/tahedig/too-good-to-go/backend/internal/bootstrap"
 	"github.com/tahedig/too-good-to-go/backend/internal/domain/exception"
 	"github.com/tahedig/too-good-to-go/backend/internal/domain/model"
 	handlerinterface "github.com/tahedig/too-good-to-go/backend/internal/presentation/handler/interface"
-	"github.com/tahedig/too-good-to-go/backend/internal/presentation/middleware"
 )
 
 type adminPanelHandler struct {
@@ -34,7 +34,11 @@ func (h *adminPanelHandler) ListPlans(c *gin.Context) {
 		return
 	}
 	adminNoStore(c)
-	c.JSON(http.StatusOK, result)
+	items := make([]dto.AdminPlanResponse, 0, len(result.Items))
+	for _, item := range result.Items {
+		items = append(items, toAdminPlanResponse(item))
+	}
+	c.JSON(http.StatusOK, dto.AdminPageResponse[dto.AdminPlanResponse]{Items: items, Total: result.Total, Page: result.Page, Limit: result.Limit})
 }
 
 func (h *adminPanelHandler) CreatePlan(c *gin.Context) {
@@ -49,7 +53,7 @@ func (h *adminPanelHandler) CreatePlan(c *gin.Context) {
 		abortWithError(c, err)
 		return
 	}
-	c.JSON(http.StatusCreated, result)
+	c.JSON(http.StatusCreated, toAdminPlanResponse(*result))
 }
 
 func (h *adminPanelHandler) UpdatePlan(c *gin.Context) {
@@ -58,19 +62,22 @@ func (h *adminPanelHandler) UpdatePlan(c *gin.Context) {
 		abortWithError(c, exception.NewBadRequest("invalid plan id", nil))
 		return
 	}
-	var req dto.AdminPlanRequest
+	var req dto.AdminPlanUpdateRequest
 	if err := bindJSON(c, &req); err != nil {
 		abortWithError(c, err)
 		return
 	}
-	item := toAdminPlan(req)
-	item.ID = int16(id)
-	result, err := h.svc.SavePlan(c.Request.Context(), item, adminAudit(c))
+	update := model.AdminPlanUpdate{
+		Code: req.Code, NameFa: req.Name, Description: req.Description, MonthlyPrice: req.MonthlyPrice,
+		CommissionRate: req.CommissionPercent, MaxStores: req.MaxStores, MaxActiveOffers: req.MaxProducts,
+		DurationDays: req.DurationDays, IsActive: req.IsActive,
+	}
+	result, err := h.svc.UpdatePlan(c.Request.Context(), int16(id), update, adminAudit(c))
 	if err != nil {
 		abortWithError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, result)
+	c.JSON(http.StatusOK, toAdminPlanResponse(*result))
 }
 
 func (h *adminPanelHandler) ListSubscriptions(c *gin.Context) {
@@ -78,7 +85,7 @@ func (h *adminPanelHandler) ListSubscriptions(c *gin.Context) {
 	if !ok {
 		return
 	}
-	result, err := h.svc.ListSubscriptions(c.Request.Context(), c.Query("status"), page, limit)
+	result, err := h.svc.ListSubscriptions(c.Request.Context(), c.Query("status"), c.Query("search"), page, limit)
 	if err != nil {
 		abortWithError(c, err)
 		return
@@ -87,16 +94,8 @@ func (h *adminPanelHandler) ListSubscriptions(c *gin.Context) {
 	c.JSON(http.StatusOK, result)
 }
 
-func (h *adminPanelHandler) ReviewSubscription(c *gin.Context) {
-	var req dto.AdminReviewRequest
-	if err := bindJSON(c, &req); err != nil {
-		abortWithError(c, err)
-		return
-	}
-	if req.Status == "" && c.FullPath() == "/admin/finance/subscriptions/:id/approve-upgrade" {
-		req.Status = "active"
-	}
-	result, err := h.svc.ReviewSubscription(c.Request.Context(), c.Param("id"), req.Status, req.Note, adminAudit(c))
+func (h *adminPanelHandler) ApproveSubscriptionUpgrade(c *gin.Context) {
+	result, err := h.svc.ReviewSubscription(c.Request.Context(), c.Param("id"), "active", "", adminAudit(c))
 	if err != nil {
 		abortWithError(c, err)
 		return
@@ -143,7 +142,7 @@ func (h *adminPanelHandler) ListSettlements(c *gin.Context) {
 	if !ok {
 		return
 	}
-	result, err := h.svc.ListSettlements(c.Request.Context(), c.Query("status"), page, limit)
+	result, err := h.svc.ListSettlements(c.Request.Context(), c.Query("status"), c.Query("search"), page, limit)
 	if err != nil {
 		abortWithError(c, err)
 		return
@@ -152,23 +151,36 @@ func (h *adminPanelHandler) ListSettlements(c *gin.Context) {
 	c.JSON(http.StatusOK, result)
 }
 
-func (h *adminPanelHandler) ReviewSettlement(c *gin.Context) {
-	var req dto.AdminReviewRequest
+func (h *adminPanelHandler) ApproveSettlement(c *gin.Context) {
+	result, err := h.svc.ReviewSettlement(c.Request.Context(), c.Param("id"), "approved", "", "", adminAudit(c))
+	if err != nil {
+		abortWithError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, result)
+}
+
+func (h *adminPanelHandler) RejectSettlement(c *gin.Context) {
+	var req dto.AdminRejectSettlementRequest
 	if err := bindJSON(c, &req); err != nil {
 		abortWithError(c, err)
 		return
 	}
-	if req.Status == "" {
-		switch c.FullPath() {
-		case "/admin/finance/settlements/:id/approve":
-			req.Status = "approved"
-		case "/admin/finance/settlements/:id/reject":
-			req.Status = "rejected"
-		case "/admin/finance/settlements/:id/complete":
-			req.Status = "paid"
-		}
+	result, err := h.svc.ReviewSettlement(c.Request.Context(), c.Param("id"), "rejected", "", req.Reason, adminAudit(c))
+	if err != nil {
+		abortWithError(c, err)
+		return
 	}
-	result, err := h.svc.ReviewSettlement(c.Request.Context(), c.Param("id"), req.Status, req.BankReference, req.RejectionReason, adminAudit(c))
+	c.JSON(http.StatusOK, result)
+}
+
+func (h *adminPanelHandler) CompleteSettlement(c *gin.Context) {
+	var req dto.AdminCompleteSettlementRequest
+	if err := bindJSON(c, &req); err != nil {
+		abortWithError(c, err)
+		return
+	}
+	result, err := h.svc.ReviewSettlement(c.Request.Context(), c.Param("id"), "paid", req.ReferenceCode, "", adminAudit(c))
 	if err != nil {
 		abortWithError(c, err)
 		return
@@ -192,7 +204,15 @@ func (h *adminPanelHandler) SetCommission(c *gin.Context) {
 		abortWithError(c, err)
 		return
 	}
-	result, err := h.svc.SetCommission(c.Request.Context(), req.DefaultRate, req.CategoryID, req.Rate, adminAudit(c))
+	if req.DefaultPercent == nil && len(req.CategoryOverrides) == 0 {
+		abortWithError(c, exception.NewBadRequest("هیچ تنظیم کمیسیونی ارسال نشده است", nil))
+		return
+	}
+	overrides := make([]model.AdminCommissionOverride, 0, len(req.CategoryOverrides))
+	for _, value := range req.CategoryOverrides {
+		overrides = append(overrides, model.AdminCommissionOverride{CategoryID: value.CategoryID, Percent: value.Percent})
+	}
+	result, err := h.svc.SetCommission(c.Request.Context(), req.DefaultPercent, overrides, adminAudit(c))
 	if err != nil {
 		abortWithError(c, err)
 		return
@@ -205,7 +225,7 @@ func (h *adminPanelHandler) ListTickets(c *gin.Context) {
 	if !ok {
 		return
 	}
-	result, err := h.svc.ListTickets(c.Request.Context(), c.Query("status"), page, limit)
+	result, err := h.svc.ListTickets(c.Request.Context(), c.Query("status"), c.Query("search"), page, limit)
 	if err != nil {
 		abortWithError(c, err)
 		return
@@ -230,7 +250,7 @@ func (h *adminPanelHandler) UpdateTicket(c *gin.Context) {
 		abortWithError(c, err)
 		return
 	}
-	result, err := h.svc.UpdateTicket(c.Request.Context(), c.Param("id"), req.Status, req.Message, adminAudit(c))
+	result, err := h.svc.UpdateTicket(c.Request.Context(), c.Param("id"), req.Status, req.Reply, adminAudit(c))
 	if err != nil {
 		abortWithError(c, err)
 		return
@@ -254,28 +274,25 @@ func (h *adminPanelHandler) UpdateSetting(c *gin.Context) {
 		abortWithError(c, err)
 		return
 	}
-	values := make(map[string]any)
-	for key, value := range map[string]any{
-		"support_phone":       req.SupportPhone,
-		"cancel_window_hours": req.CancelWindowHours,
-		"maintenance_mode":    req.MaintenanceMode,
-	} {
-		if value == nil {
-			continue
-		}
-		raw, err := json.Marshal(value)
-		if err != nil {
-			abortWithError(c, err)
-			return
-		}
-		result, err := h.svc.UpdateSetting(c.Request.Context(), key, raw, adminAudit(c))
-		if err != nil {
-			abortWithError(c, err)
-			return
-		}
-		values[key] = result.Value
+	values := make(map[string]json.RawMessage)
+	if req.SupportPhone != nil {
+		raw, _ := json.Marshal(*req.SupportPhone)
+		values["support_phone"] = raw
 	}
-	c.JSON(http.StatusOK, values)
+	if req.CancelWindowHours != nil {
+		raw, _ := json.Marshal(*req.CancelWindowHours)
+		values["cancel_window_hours"] = raw
+	}
+	if req.MaintenanceMode != nil {
+		raw, _ := json.Marshal(*req.MaintenanceMode)
+		values["maintenance_mode"] = raw
+	}
+	result, err := h.svc.UpdateSettings(c.Request.Context(), values, adminAudit(c))
+	if err != nil {
+		abortWithError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, result)
 }
 
 func (h *adminPanelHandler) ListActivity(c *gin.Context) {
@@ -283,7 +300,7 @@ func (h *adminPanelHandler) ListActivity(c *gin.Context) {
 	if !ok {
 		return
 	}
-	result, err := h.svc.ListActivity(c.Request.Context(), page, limit)
+	result, err := h.svc.ListActivity(c.Request.Context(), c.Query("search"), page, limit)
 	if err != nil {
 		abortWithError(c, err)
 		return
@@ -301,40 +318,56 @@ func readAdminPage(c *gin.Context) (int, int, bool) {
 		}
 		value, err := strconv.Atoi(raw)
 		if err != nil {
-			abortWithError(c, exception.NewBadRequest("invalid pagination", []exception.FieldError{{Field: name, Message: "must be an integer"}}))
+			abortWithError(c, exception.NewBadRequest("پارامتر صفحه‌بندی نامعتبر است", []exception.FieldError{{Field: name, Message: "باید عدد صحیح باشد"}}))
 			return 0, 0, false
 		}
 		*target = value
+	}
+	page, limit, fields := adminservice.ParseAdminPagination(page, limit)
+	if len(fields) > 0 {
+		abortWithError(c, exception.NewBadRequest("پارامتر صفحه‌بندی نامعتبر است", fields))
+		return 0, 0, false
 	}
 	return page, limit, true
 }
 
 func adminAudit(c *gin.Context) model.AdminAudit {
-	adminID, _ := middleware.UserID(c)
-	if adminID == 0 {
-		if value, ok := c.Get(bootstrap.CtxKeyUserID); ok {
-			switch id := value.(type) {
-			case int64:
-				adminID = id
-			case int:
-				adminID = int64(id)
-			}
-		}
-	}
 	return model.AdminAudit{
-		AdminUserID: adminID,
-		IP:          c.ClientIP(),
-		UserAgent:   c.Request.UserAgent(),
-		RequestID:   c.GetString(bootstrap.CtxKeyRequestID),
+		AdminPublicID: c.GetString(bootstrap.CtxKeyUserID),
+		IP:            c.ClientIP(),
+		UserAgent:     c.Request.UserAgent(),
+		RequestID:     c.GetString(bootstrap.CtxKeyRequestID),
 	}
 }
 
 func toAdminPlan(req dto.AdminPlanRequest) model.AdminPlan {
+	maxStores := req.MaxStores
+	if maxStores == 0 {
+		maxStores = 1
+	}
+	duration := req.DurationDays
+	if duration == 0 {
+		duration = 30
+	}
+	isActive := true
+	if req.IsActive != nil {
+		isActive = *req.IsActive
+	}
 	return model.AdminPlan{
-		Code: req.Code, NameFa: req.NameFa, Description: req.Description,
-		MonthlyPrice: req.MonthlyPrice, CommissionRate: req.CommissionRate,
-		MaxStores: req.MaxStores, MaxActiveOffers: req.MaxActiveOffers,
-		DurationDays: req.DurationDays, IsActive: req.IsActive,
+		Code: req.Code, NameFa: req.Name, Description: req.Description,
+		MonthlyPrice: req.MonthlyPrice, CommissionRate: req.CommissionPercent,
+		MaxStores: maxStores, MaxActiveOffers: req.MaxProducts,
+		DurationDays: duration, IsActive: isActive,
+	}
+}
+
+func toAdminPlanResponse(item model.AdminPlan) dto.AdminPlanResponse {
+	return dto.AdminPlanResponse{
+		ID: item.ID, Code: item.Code, Name: item.NameFa, Description: item.Description,
+		MonthlyPrice: item.MonthlyPrice, CommissionPercent: item.CommissionRate,
+		MaxProducts: item.MaxActiveOffers, MaxStores: item.MaxStores,
+		DurationDays: item.DurationDays, IsActive: item.IsActive,
+		CreatedAt: item.CreatedAt, UpdatedAt: item.UpdatedAt,
 	}
 }
 

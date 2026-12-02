@@ -5,6 +5,7 @@ import "time"
 type AdminGlobalOrder struct {
 	ID            string
 	StoreID       string
+	VendorID      string
 	StoreName     string
 	CustomerID    string
 	CustomerName  string
@@ -65,23 +66,33 @@ type AdminCustomerSummary struct {
 }
 
 type AdminOrderDetail struct {
-	ID             string
-	Status         string
-	OfferID        string
-	OfferTitle     string
-	Quantity       int
-	StoreID        string
-	StoreName      string
-	VendorID       string
-	VendorName     string
-	UnitPrice      int64
-	OriginalTotal  int64
-	FinalTotal     int64
-	PaymentStatus  *string
-	DeliveryStatus string
-	CancelDeadline *time.Time
-	CustomerID     string
-	CreatedAt      time.Time
+	ID              string
+	Status          string
+	OfferID         string
+	OfferTitle      string
+	Quantity        int
+	StoreID         string
+	StoreName       string
+	VendorID        string
+	VendorName      string
+	VendorOwnerName string
+	Items           []AdminOrderDetailItem
+	UnitPrice       int64
+	OriginalTotal   int64
+	FinalTotal      int64
+	PaymentStatus   *string
+	DeliveryStatus  string
+	CancelDeadline  *time.Time
+	CustomerID      string
+	CreatedAt       time.Time
+}
+
+type AdminOrderDetailItem struct {
+	OfferID           string
+	Title             string
+	Quantity          int
+	UnitPrice         int64
+	UnitOriginalPrice int64
 }
 
 type AdminCustomerProfile struct {

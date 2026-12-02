@@ -148,10 +148,18 @@ func (h *adminGlobalHandler) GetOrder(c *gin.Context) {
 		return
 	}
 	c.Header("Cache-Control", "no-store")
+	items := make([]dto.AdminOrderDetailItemResponse, 0, len(item.Items))
+	for _, row := range item.Items {
+		items = append(items, dto.AdminOrderDetailItemResponse{
+			OfferID: row.OfferID, Title: row.Title, Quantity: row.Quantity,
+			UnitPrice: row.UnitPrice, UnitOriginalPrice: row.UnitOriginalPrice,
+		})
+	}
 	c.JSON(http.StatusOK, dto.AdminOrderDetailResponse{
 		ID: item.ID, Status: item.Status, OfferID: item.OfferID, OfferTitle: item.OfferTitle,
 		Quantity: item.Quantity, StoreID: item.StoreID, StoreName: item.StoreName,
-		VendorID: item.VendorID, VendorName: item.VendorName, UnitPrice: item.UnitPrice,
+		VendorID: item.VendorID, VendorName: item.VendorName, VendorOwnerName: item.VendorOwnerName,
+		Items: items, UnitPrice: item.UnitPrice,
 		OriginalTotal: item.OriginalTotal, FinalTotal: item.FinalTotal,
 		PaymentStatus: item.PaymentStatus, DeliveryStatus: item.DeliveryStatus,
 		CancelDeadline: item.CancelDeadline, CustomerID: item.CustomerID, CreatedAt: item.CreatedAt,
@@ -215,9 +223,13 @@ func (h *adminGlobalHandler) ListCustomerOrders(c *gin.Context) {
 
 func adminGlobalListInput(c *gin.Context) serviceinterface.AdminGlobalListInput {
 	return serviceinterface.AdminGlobalListInput{
-		Search: c.Query("search"),
-		Status: c.Query("status"),
-		Page:   c.Query("page"),
-		Limit:  c.Query("limit"),
+		Search:   c.Query("search"),
+		Status:   c.Query("status"),
+		Page:     c.Query("page"),
+		Limit:    c.Query("limit"),
+		StoreID:  c.Query("store_id"),
+		VendorID: c.Query("vendor_id"),
+		Date:     c.Query("date"),
+		Category: c.Query("category"),
 	}
 }

@@ -11,6 +11,7 @@ const (
 	AdminDefaultPage  = 1
 	AdminDefaultLimit = 20
 	AdminMaxLimit     = 100
+	AdminMaxPage      = 1_000_000
 	AdminMaxSearchLen = 100
 )
 
@@ -20,13 +21,16 @@ func ParseAdminPagination(page, limit int) (int, int, []exception.FieldError) {
 	var fields []exception.FieldError
 	if page < 1 {
 		page = AdminDefaultPage
-		fields = append(fields, exception.FieldError{Field: "page", Message: "must be at least 1"})
+		fields = append(fields, exception.FieldError{Field: "page", Message: "شماره صفحه باید حداقل ۱ باشد"})
+	}
+	if page > AdminMaxPage {
+		fields = append(fields, exception.FieldError{Field: "page", Message: "شماره صفحه حداکثر ۱۰۰۰۰۰۰ باشد"})
 	}
 	if limit == 0 {
 		limit = AdminDefaultLimit
 	}
 	if limit < 1 || limit > AdminMaxLimit {
-		fields = append(fields, exception.FieldError{Field: "limit", Message: "must be between 1 and 100"})
+		fields = append(fields, exception.FieldError{Field: "limit", Message: "اندازه صفحه باید بین ۱ تا ۱۰۰ باشد"})
 	}
 	return page, limit, fields
 }
@@ -35,7 +39,7 @@ func NormalizeAdminSearch(search string) (string, []exception.FieldError) {
 	search = strings.TrimSpace(search)
 	search = whitespacePattern.ReplaceAllString(search, " ")
 	if len([]rune(search)) > AdminMaxSearchLen {
-		return "", []exception.FieldError{{Field: "search", Message: "must be 100 characters or fewer"}}
+		return "", []exception.FieldError{{Field: "search", Message: "عبارت جستجو حداکثر ۱۰۰ کاراکتر باشد"}}
 	}
 	return search, nil
 }
