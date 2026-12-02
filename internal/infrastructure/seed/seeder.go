@@ -27,6 +27,8 @@ type Summary struct {
 	PayoutRequests      int
 	StoreRequests       int
 	FavoriteOffers      int
+	SupportTickets      int
+	ActivityEntries     int
 }
 
 // Run seeds demo accounts, vendor profiles, stores, offers, and reservations
@@ -208,6 +210,37 @@ func Run(ctx context.Context, pool *pgxpool.Pool, cfg Config) (*Summary, error) 
 			}
 		}
 		summary.FavoriteOffers = len(defaultFavoriteOffers)
+
+		if _, err := tx.Exec(ctx, `
+INSERT INTO support_tickets (public_id, user_id, subject, body, status)
+VALUES ('33333333-3333-4333-8333-333333333001',
+        $1, 'پیگیری زمان تحویل', 'لطفاً دربارهٔ زمان تحویل بستهٔ سورپرایز راهنمایی کنید.', 'open')
+ON CONFLICT (public_id) DO UPDATE SET subject=EXCLUDED.subject, body=EXCLUDED.body`, customerIDs[0]); err != nil {
+			return fmt.Errorf("seed support ticket: %w", err)
+		}
+		if _, err := tx.Exec(ctx, `
+DELETE FROM support_ticket_messages m
+USING support_tickets t
+WHERE m.ticket_id=t.id AND t.public_id='33333333-3333-4333-8333-333333333001'
+  AND m.author_user_id=$1`, customerIDs[0]); err != nil {
+			return fmt.Errorf("clear seeded support ticket message: %w", err)
+		}
+		if _, err := tx.Exec(ctx, `
+INSERT INTO support_ticket_messages (ticket_id, author_user_id, author_type, body)
+SELECT t.id, $1, 'customer', 'لطفاً دربارهٔ زمان تحویل بستهٔ سورپرایز راهنمایی کنید.'
+FROM support_tickets t WHERE t.public_id='33333333-3333-4333-8333-333333333001'`, customerIDs[0]); err != nil {
+			return fmt.Errorf("seed support ticket message: %w", err)
+		}
+		summary.SupportTickets = 1
+
+		if _, err := tx.Exec(ctx, `
+INSERT INTO admin_activity_log (public_id, admin_user_id, action, entity_type, entity_id, details)
+VALUES ('44444444-4444-4444-8444-444444444001', $1, 'seed.initialize', 'platform', 'demo',
+        '{"source":"docker-seed"}'::jsonb)
+ON CONFLICT (public_id) DO UPDATE SET details=EXCLUDED.details`, adminID); err != nil {
+			return fmt.Errorf("seed admin activity: %w", err)
+		}
+		summary.ActivityEntries = 1
 
 		return nil
 	})

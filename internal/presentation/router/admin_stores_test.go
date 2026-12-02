@@ -27,9 +27,10 @@ import (
 const adminStoreTestID = "11111111-1111-4111-8111-111111111111"
 
 type adminStoreEnv struct {
-	r      *gin.Engine
-	repo   *memory.AdminStoreRepository
-	tokens map[string]string
+	r          *gin.Engine
+	repo       *memory.AdminStoreRepository
+	globalRepo *memory.AdminGlobalRepository
+	tokens     map[string]string
 }
 
 func newAdminStoreEnv(t *testing.T) *adminStoreEnv {
@@ -43,6 +44,8 @@ func newAdminStoreEnv(t *testing.T) *adminStoreEnv {
 	)
 	repo := memory.NewAdminStoreRepository()
 	svc := service.NewAdminStoreService(repo, log)
+	globalRepo := memory.NewAdminGlobalRepository()
+	globalSvc := service.NewAdminGlobalService(globalRepo)
 	r, err := router.New(
 		&bootstrap.Config{CORSAllowedOrigins: []string{adminOrigin}},
 		log,
@@ -50,9 +53,10 @@ func newAdminStoreEnv(t *testing.T) *adminStoreEnv {
 		middleware.NewAuthMiddleware(sessions),
 		nil,
 		router.Handlers{
-			Health:     handler.NewHealthHandler(service.NewHealthService("test", time.Second, log)),
-			Auth:       handler.NewAuthHandler(nil, nil),
-			AdminStore: handler.NewAdminStoreHandler(svc),
+			Health:      handler.NewHealthHandler(service.NewHealthService("test", time.Second, log)),
+			Auth:        handler.NewAuthHandler(nil, nil),
+			AdminStore:  handler.NewAdminStoreHandler(svc),
+			AdminGlobal: handler.NewAdminGlobalHandler(globalSvc),
 		},
 	)
 	if err != nil {
@@ -70,7 +74,7 @@ func newAdminStoreEnv(t *testing.T) *adminStoreEnv {
 		}
 		tokens[role] = pair.AccessToken
 	}
-	return &adminStoreEnv{r: r, repo: repo, tokens: tokens}
+	return &adminStoreEnv{r: r, repo: repo, globalRepo: globalRepo, tokens: tokens}
 }
 
 func (e *adminStoreEnv) seedStore() {

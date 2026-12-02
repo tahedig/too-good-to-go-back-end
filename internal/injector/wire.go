@@ -31,6 +31,8 @@ func InitializeApp(cfg *bootstrap.Config, log *slog.Logger, version string) (*Ap
 		provideAdminDashboardRepository,
 		provideAdminStoreRepository,
 		provideAdminStoreManagementRepository,
+		provideAdminGlobalRepository,
+		provideAdminPanelRepository,
 		provideStoreRepository,
 		provideOfferRepository,
 		provideStoreRequestRepository,
@@ -54,6 +56,8 @@ func InitializeApp(cfg *bootstrap.Config, log *slog.Logger, version string) (*Ap
 		service.NewAdminDashboardService,
 		service.NewAdminStoreService,
 		provideAdminStoreManagementService,
+		service.NewAdminGlobalService,
+		service.NewAdminPanelService,
 
 		// presentation
 		handler.NewHealthHandler,
@@ -67,6 +71,8 @@ func InitializeApp(cfg *bootstrap.Config, log *slog.Logger, version string) (*Ap
 		handler.NewAdminDashboardHandler,
 		handler.NewAdminStoreHandler,
 		provideAdminStoreManagementHandler,
+		handler.NewAdminGlobalHandler,
+		handler.NewAdminPanelHandler,
 		provideStoreHandler,
 		provideStoreRequestHandler,
 		providePublicStoreHandler,

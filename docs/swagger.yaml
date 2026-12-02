@@ -43,6 +43,84 @@ definitions:
         example: 0
         type: integer
     type: object
+  dto.AdminCustomerListResponse:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/dto.AdminCustomerResponse'
+        type: array
+      limit:
+        type: integer
+      page:
+        type: integer
+      summary:
+        $ref: '#/definitions/dto.AdminCustomerSummaryResponse'
+      total:
+        type: integer
+    type: object
+  dto.AdminCustomerProfileResponse:
+    properties:
+      avatar_url:
+        type: string
+      cancelled_count:
+        type: integer
+      completed_count:
+        type: integer
+      id:
+        type: string
+      last_login_at:
+        type: string
+      name:
+        type: string
+      no_show_count:
+        type: integer
+      order_count:
+        type: integer
+      penalty_until:
+        type: string
+      phone:
+        type: string
+      registered_at:
+        type: string
+      status:
+        type: string
+      total_spent:
+        type: integer
+    type: object
+  dto.AdminCustomerResponse:
+    properties:
+      active_reservations_count:
+        type: integer
+      created_at:
+        type: string
+      id:
+        type: string
+      is_active:
+        type: boolean
+      name:
+        type: string
+      phone:
+        type: string
+      registered_at:
+        type: string
+      reservation_value:
+        type: integer
+      status:
+        type: string
+      total_orders:
+        type: integer
+      total_spent:
+        type: integer
+    type: object
+  dto.AdminCustomerSummaryResponse:
+    properties:
+      active:
+        type: integer
+      suspended:
+        type: integer
+      total:
+        type: integer
+    type: object
   dto.AdminDashboardResponse:
     properties:
       applications:
@@ -87,6 +165,109 @@ definitions:
         type: integer
       vendors:
         example: 4
+        type: integer
+    type: object
+  dto.AdminGlobalOfferListResponse:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/dto.AdminOfferResponse'
+        type: array
+      limit:
+        type: integer
+      page:
+        type: integer
+      summary:
+        $ref: '#/definitions/dto.AdminGlobalOfferSummaryResponse'
+      total:
+        type: integer
+    type: object
+  dto.AdminGlobalOfferSummaryResponse:
+    properties:
+      active:
+        type: integer
+      active_offers:
+        type: integer
+      available_packs:
+        type: integer
+      cancelled:
+        type: integer
+      draft:
+        type: integer
+      expired:
+        type: integer
+      inactive:
+        type: integer
+      reserved_packs:
+        type: integer
+      sold_out:
+        type: integer
+      total:
+        type: integer
+    type: object
+  dto.AdminGlobalOrderListResponse:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/dto.AdminGlobalOrderResponse'
+        type: array
+      limit:
+        type: integer
+      page:
+        type: integer
+      summary:
+        $ref: '#/definitions/dto.AdminGlobalOrderSummaryResponse'
+      total:
+        type: integer
+    type: object
+  dto.AdminGlobalOrderResponse:
+    properties:
+      created_at:
+        type: string
+      customer_id:
+        type: string
+      customer_name:
+        type: string
+      id:
+        type: string
+      quantity:
+        type: integer
+      status:
+        type: string
+      store_id:
+        type: string
+      store_name:
+        type: string
+      total_amount:
+        type: integer
+    type: object
+  dto.AdminGlobalOrderSummaryResponse:
+    properties:
+      active:
+        type: integer
+      active_reservations:
+        type: integer
+      cancelled:
+        type: integer
+      completed:
+        type: integer
+      delivered_today:
+        type: integer
+      expired:
+        type: integer
+      no_show:
+        type: integer
+      paid:
+        type: integer
+      pending_payment:
+        type: integer
+      ready:
+        type: integer
+      reserved_packs:
+        type: integer
+      total:
+        type: integer
+      total_value:
         type: integer
     type: object
   dto.AdminManagedStoreListResponse:
@@ -266,6 +447,43 @@ definitions:
         type: string
       title:
         example: بسته غافلگیری نانوایی
+        type: string
+    type: object
+  dto.AdminOrderDetailResponse:
+    properties:
+      cancel_deadline:
+        type: string
+      created_at:
+        type: string
+      customer_id:
+        type: string
+      delivery_status:
+        type: string
+      final_total:
+        type: integer
+      id:
+        type: string
+      offer_id:
+        type: string
+      offer_title:
+        type: string
+      original_total:
+        type: integer
+      payment_status:
+        type: string
+      quantity:
+        type: integer
+      status:
+        type: string
+      store_id:
+        type: string
+      store_name:
+        type: string
+      unit_price:
+        type: integer
+      vendor_id:
+        type: string
+      vendor_name:
         type: string
     type: object
   dto.AdminReservationBreakdownResponse:
@@ -1923,6 +2141,57 @@ info:
   title: Too Good To Go API
   version: "1.0"
 paths:
+  /admin/customers:
+    get:
+      parameters:
+      - description: Search customer name or phone
+        in: query
+        name: search
+        type: string
+      - description: Customer status
+        in: query
+        name: status
+        type: string
+      - description: 1-based page
+        in: query
+        name: page
+        type: integer
+      - description: Items per page (1-100)
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.AdminCustomerListResponse'
+      security:
+      - BearerAuth: []
+      summary: Customers list (admin)
+      tags:
+      - admin
+  /admin/customers/{id}:
+    get:
+      parameters:
+      - description: Customer public id
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.AdminCustomerProfileResponse'
+      security:
+      - BearerAuth: []
+      summary: Customer detail (admin)
+      tags:
+      - admin
   /admin/dashboard:
     get:
       description: Returns admin-only platform totals for customers, vendors, stores,
@@ -1963,6 +2232,37 @@ paths:
       security:
       - BearerAuth: []
       summary: Admin dashboard summary
+      tags:
+      - admin
+  /admin/offers:
+    get:
+      parameters:
+      - description: Search offer, store, or owner
+        in: query
+        name: search
+        type: string
+      - description: Offer status
+        in: query
+        name: status
+        type: string
+      - description: 1-based page
+        in: query
+        name: page
+        type: integer
+      - description: Items per page (1-100)
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.AdminGlobalOfferListResponse'
+      security:
+      - BearerAuth: []
+      summary: Global offers list (admin)
       tags:
       - admin
   /admin/offers/{offerId}:
@@ -2039,6 +2339,57 @@ paths:
       security:
       - BearerAuth: []
       summary: Activate or deactivate an offer (admin)
+      tags:
+      - admin
+  /admin/orders:
+    get:
+      parameters:
+      - description: Search order, customer, or store
+        in: query
+        name: search
+        type: string
+      - description: Order status
+        in: query
+        name: status
+        type: string
+      - description: 1-based page
+        in: query
+        name: page
+        type: integer
+      - description: Items per page (1-100)
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.AdminGlobalOrderListResponse'
+      security:
+      - BearerAuth: []
+      summary: Global orders list (admin)
+      tags:
+      - admin
+  /admin/orders/{id}:
+    get:
+      parameters:
+      - description: Order public id
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.AdminOrderDetailResponse'
+      security:
+      - BearerAuth: []
+      summary: Global order detail (admin)
       tags:
       - admin
   /admin/stores:
