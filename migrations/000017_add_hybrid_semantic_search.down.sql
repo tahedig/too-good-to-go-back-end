@@ -26,8 +26,11 @@ DROP INDEX IF EXISTS idx_offers_title_trgm;
 DROP INDEX IF EXISTS idx_stores_embedding_hnsw;
 DROP INDEX IF EXISTS idx_offers_embedding_hnsw;
 
+ALTER TABLE stores DROP COLUMN IF EXISTS embedding_model;
 ALTER TABLE stores DROP COLUMN IF EXISTS embedding;
+ALTER TABLE offers DROP COLUMN IF EXISTS embedding_model;
 ALTER TABLE offers DROP COLUMN IF EXISTS embedding;
 
+DROP FUNCTION IF EXISTS fn_normalize_persian(text);
 DROP EXTENSION IF EXISTS pg_trgm;
 DROP EXTENSION IF EXISTS vector;

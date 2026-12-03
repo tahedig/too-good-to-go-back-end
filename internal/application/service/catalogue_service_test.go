@@ -103,12 +103,14 @@ func TestSearchDefaultsAndPaging(t *testing.T) {
 
 type fakeEmbedder struct {
 	enabled bool
+	modelID string
 	vec     []float32
 	err     error
 	lastIn  string
 }
 
-func (f *fakeEmbedder) Enabled() bool { return f.enabled }
+func (f *fakeEmbedder) Enabled() bool   { return f.enabled }
+func (f *fakeEmbedder) ModelID() string { return f.modelID }
 func (f *fakeEmbedder) Embed(_ context.Context, text string) ([]float32, error) {
 	f.lastIn = text
 	return f.vec, f.err
@@ -116,17 +118,17 @@ func (f *fakeEmbedder) Embed(_ context.Context, text string) ([]float32, error) 
 
 func TestSearchWithEmbeddingAndFallback(t *testing.T) {
 	repo := &fakeCatalogueRepo{}
-	emb := &fakeEmbedder{enabled: true, vec: []float32{0.5, 0.5}}
+	emb := &fakeEmbedder{enabled: true, modelID: "openai:text-embedding-3-small", vec: []float32{0.5, 0.5}}
 	svc := NewCatalogueServiceWithEmbedding(repo, emb)
 
-	if _, err := svc.SearchOffers(context.Background(), dto.CatalogueQuery{Q: "شیرینی تازه"}); err != nil {
+	if _, err := svc.SearchOffers(context.Background(), dto.CatalogueQuery{Q: "شيريني تازه"}); err != nil {
 		t.Fatal(err)
 	}
 	if emb.lastIn != "شیرینی تازه" {
 		t.Fatalf("embedder did not receive normalized query, got %q", emb.lastIn)
 	}
-	if repo.lastSrch.QueryVector == "" || repo.lastSrch.RawQuery != "شیرینی تازه" {
-		t.Fatalf("expected QueryVector and RawQuery to be populated, got %+v", repo.lastSrch)
+	if repo.lastSrch.QueryVector == "" || repo.lastSrch.RawQuery != "شیرینی تازه" || repo.lastSrch.QueryModel != "openai:text-embedding-3-small" {
+		t.Fatalf("expected QueryVector, RawQuery, and QueryModel to be populated, got %+v", repo.lastSrch)
 	}
 
 	// Embedding failure must fall back gracefully to keyword+trigram search
@@ -134,8 +136,8 @@ func TestSearchWithEmbeddingAndFallback(t *testing.T) {
 	if _, err := svc.SearchOffers(context.Background(), dto.CatalogueQuery{Q: "نان"}); err != nil {
 		t.Fatalf("expected fallback on embedding error, got %v", err)
 	}
-	if repo.lastSrch.QueryVector != "" || repo.lastSrch.RawQuery != "نان" {
-		t.Fatalf("expected empty QueryVector on fallback, got %+v", repo.lastSrch)
+	if repo.lastSrch.QueryVector != "" || repo.lastSrch.QueryModel != "" || repo.lastSrch.RawQuery != "نان" {
+		t.Fatalf("expected empty QueryVector and QueryModel on fallback, got %+v", repo.lastSrch)
 	}
 }
 

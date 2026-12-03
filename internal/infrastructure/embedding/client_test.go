@@ -18,21 +18,29 @@ type roundTripFunc func(*http.Request) (*http.Response, error)
 func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
 func TestNormalizeText(t *testing.T) {
-	got := NormalizeText("  نان\u200cسنگك   يخچال  ")
-	want := "نان سنگک یخچال"
-	if got != want {
-		t.Fatalf("NormalizeText() = %q, want %q", got, want)
+	cases := []struct {
+		in   string
+		want string
+	}{
+		{"  نان\u200cسنگك   يخچال  ", "نان سنگک یخچال"},
+		{"شيريني\u200d تر و ة", "شیرینی تر و ه"},
+		{"كباب  ى", "کباب ی"},
+	}
+	for _, tc := range cases {
+		if got := NormalizeText(tc.in); got != tc.want {
+			t.Fatalf("NormalizeText(%q) = %q, want %q", tc.in, got, tc.want)
+		}
 	}
 }
 
 func TestClientDisabledByDefault(t *testing.T) {
 	c := NewClient(&bootstrap.Config{EmbeddingProvider: "none"}, nil)
-	if c.Enabled() {
-		t.Fatal("expected Enabled() == false for none provider")
+	if c.Enabled() || c.ModelID() != "" {
+		t.Fatal("expected Enabled() == false and empty ModelID() for none provider")
 	}
 	cOpenAI := NewClient(&bootstrap.Config{EmbeddingProvider: "openai"}, nil)
-	if cOpenAI.Enabled() {
-		t.Fatal("expected Enabled() == false when openai api key is empty")
+	if cOpenAI.Enabled() || cOpenAI.ModelID() != "" {
+		t.Fatal("expected Enabled() == false and empty ModelID() when openai api key is empty")
 	}
 }
 

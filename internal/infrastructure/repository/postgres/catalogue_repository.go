@@ -16,6 +16,7 @@ import (
 
 	"github.com/tahedig/too-good-to-go/backend/internal/domain/model"
 	"github.com/tahedig/too-good-to-go/backend/internal/domain/repository"
+	"github.com/tahedig/too-good-to-go/backend/internal/infrastructure/embedding"
 )
 
 // DB is satisfied by *pgxpool.Pool, *pgx.Conn and pgx.Tx.
@@ -150,23 +151,23 @@ func scanCatalogueOffers(rows pgx.Rows) ([]model.CatalogueOffer, error) {
 }
 
 func (r *catalogueRepository) Search(ctx context.Context, p model.CatalogueSearch) ([]model.CatalogueOffer, error) {
-	var like any
-	if q := strings.TrimSpace(p.Query); q != "" {
-		like = "%" + escapeCatalogueLike(q) + "%"
-	}
 	rawQuery := strings.TrimSpace(p.RawQuery)
-	if rawQuery == "" {
-		rawQuery = strings.TrimSpace(p.Query)
+	if rawQuery == "" && strings.TrimSpace(p.Query) != "" {
+		rawQuery = embedding.NormalizeText(p.Query)
+	}
+	var like any
+	if rawQuery != "" {
+		like = "%" + escapeCatalogueLike(rawQuery) + "%"
 	}
 	ck := cursorArgs(p.Cursor, false) // key, id
-	// $1..$19, same order as scripts/catalogue/sql/catalogue_search.sql
+	// $1..$20, same order as scripts/catalogue/sql/catalogue_search.sql
 	rows, err := r.db.Query(ctx, sqlCatalogueSearch,
 		like, nilIfEmptyInts(p.CategoryIDs), nilIfBlank(p.Kind),
 		p.PriceMin, p.PriceMax, p.PickupFrom, p.PickupTo,
 		nilIfEmptyStrings(p.ExcludeAllergens), nilIfBlank(p.StorePublicID),
 		p.Lat, p.Lng, p.Sort, ck[0], ck[1],
 		p.UserID, p.Limit, p.RadiusKm,
-		nilIfBlank(rawQuery), nilIfBlank(p.QueryVector),
+		nilIfBlank(rawQuery), nilIfBlank(p.QueryVector), nilIfBlank(p.QueryModel),
 	)
 	if err != nil {
 		return nil, err

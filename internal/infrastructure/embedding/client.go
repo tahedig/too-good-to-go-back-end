@@ -140,6 +140,13 @@ func (c *Client) Enabled() bool {
 	return true
 }
 
+func (c *Client) ModelID() string {
+	if !c.Enabled() {
+		return ""
+	}
+	return c.provider + ":" + c.model
+}
+
 func (c *Client) Embed(ctx context.Context, text string) ([]float32, error) {
 	if !c.Enabled() {
 		return nil, errors.New("embedding service is disabled")

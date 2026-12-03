@@ -59,13 +59,13 @@ WHERE s.deleted_at IS NULL`
 // $1: statuses as text[] (NULL = all); $2: LIKE pattern (” = no search); $3: normalized raw search for trigram.
 const listFilter = `
   AND ($1::text[] IS NULL OR s.status::text = ANY($1::text[]))
-  AND ($2 = '' OR s.name ILIKE $2 OR coalesce(u.full_name, '') ILIKE $2
-       OR coalesce(c.name_fa, '') ILIKE $2 OR s.address_line ILIKE $2 OR s.city ILIKE $2
+  AND ($2 = '' OR fn_normalize_persian(s.name) ILIKE $2 OR fn_normalize_persian(coalesce(u.full_name, '')) ILIKE $2
+       OR fn_normalize_persian(coalesce(c.name_fa, '')) ILIKE $2 OR fn_normalize_persian(s.address_line) ILIKE $2 OR fn_normalize_persian(s.city) ILIKE $2
        OR ($3::text <> '' AND (
-           word_similarity($3::text, s.name) >= 0.40
-           OR word_similarity($3::text, coalesce(u.full_name, '')) >= 0.45
-           OR word_similarity($3::text, coalesce(c.name_fa, '')) >= 0.40
-           OR word_similarity($3::text, s.address_line) >= 0.40
+           word_similarity($3::text, fn_normalize_persian(s.name)) >= 0.40
+           OR word_similarity($3::text, fn_normalize_persian(coalesce(u.full_name, ''))) >= 0.45
+           OR word_similarity($3::text, fn_normalize_persian(coalesce(c.name_fa, ''))) >= 0.40
+           OR word_similarity($3::text, fn_normalize_persian(s.address_line)) >= 0.40
        )))`
 
 const countFiltered = `
@@ -87,7 +87,7 @@ func (r *vendorApprovalRepository) List(ctx context.Context, q repository.Vendor
 	rawSearch := ""
 	if q.Search != "" {
 		rawSearch = embedding.NormalizeText(q.Search)
-		pattern = "%" + escapeLike(q.Search) + "%"
+		pattern = "%" + escapeLike(rawSearch) + "%"
 	}
 
 	page := &repository.VendorStorePage{Items: []model.VendorStore{}, Counts: map[enum.StoreStatus]int{}}

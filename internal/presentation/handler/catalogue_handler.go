@@ -160,7 +160,7 @@ func (h *catalogueHandler) HomeLastChance(c *gin.Context) {
 
 // SearchOffers godoc
 // @Summary      Offer catalogue
-// @Description  کاتالوگ آفرها با جستجو، فیلتر، مرتب‌سازی و pagination (cursor). فقط آفرهای قابل خرید نمایش داده می‌شوند. اگر sort ارسال نشود: با lat/lng نزدیک‌ترین، وگرنه جدیدترین. با تغییر فیلتر یا sort باید cursor را از اول شروع کرد.
+// @Description  کاتالوگ آفرها با جستجوی هیبرید (معنایی + فازی + متنی)، فیلتر، مرتب‌سازی و pagination (cursor). فقط آفرهای قابل خرید نمایش داده می‌شوند. اگر sort ارسال نشود: با q غیرخالی «relevance» (مرتبط‌ترین)، بدون q با lat/lng «nearest» (نزدیک‌ترین)، وگرنه «newest» (جدیدترین). با تغییر q، فیلتر یا sort باید cursor را از اول شروع کرد.
 // @Tags         offers
 // @Produce      json
 // @Param        q                 query string   false "Search text (offer title or store name)"
@@ -231,7 +231,7 @@ func (h *catalogueHandler) OfferDetail(c *gin.Context) {
 
 // StoreOffers godoc
 // @Summary      Offers of one store
-// @Description  آفرهای یک فروشگاه با همان فیلترها و cursor کاتالوگ. {id} همان public id فروشگاه است. فروشگاه ناشناس یا غیرفعال لیست خالی می‌دهد.
+// @Description  آفرهای یک فروشگاه با همان جستجوی هیبرید، فیلترها و cursor کاتالوگ. {id} همان public id فروشگاه است. اگر sort ارسال نشود: با q غیرخالی «relevance»، بدون q با lat/lng «nearest»، وگرنه «newest». فروشگاه ناشناس یا غیرفعال لیست خالی می‌دهد.
 // @Tags         offers
 // @Produce      json
 // @Param        id                path   string   true  "Store public id (UUID)"

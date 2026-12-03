@@ -204,18 +204,19 @@ func (s *catalogueService) search(ctx context.Context, storeID string, q dto.Cat
 		return nil, err
 	}
 
-	var rawQuery, queryVector string
+	var rawQuery, queryVector, queryModel string
 	if text != "" {
 		rawQuery = embedding.NormalizeText(text)
 		if s.embedder != nil && s.embedder.Enabled() {
 			if vec, embErr := s.embedder.Embed(ctx, rawQuery); embErr == nil {
 				queryVector = embedding.FormatVectorLiteral(vec)
+				queryModel = s.embedder.ModelID()
 			}
 		}
 	}
 
 	rows, err := s.repo.Search(ctx, model.CatalogueSearch{
-		Query: text, RawQuery: rawQuery, QueryVector: queryVector,
+		Query: text, RawQuery: rawQuery, QueryVector: queryVector, QueryModel: queryModel,
 		CategoryIDs: cats, Kind: kind, PriceMin: q.PriceMin, PriceMax: q.PriceMax,
 		PickupFrom: q.PickupFrom, PickupTo: q.PickupTo, ExcludeAllergens: allergens,
 		StorePublicID: storeID, Lat: lat, Lng: lng, RadiusKm: radius, Sort: sort,

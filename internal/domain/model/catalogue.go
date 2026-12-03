@@ -13,6 +13,7 @@ type CatalogueSearch struct {
 	Query            string // raw text; the repository escapes LIKE wildcards
 	RawQuery         string // normalized text for trigram fuzzy matching
 	QueryVector      string // pgvector literal "[...]" or "" when disabled
+	QueryModel       string // embedding model identifier ("provider:model") for consistency check
 	CategoryIDs      []int16
 	Kind             string
 	PriceMin         *int64
