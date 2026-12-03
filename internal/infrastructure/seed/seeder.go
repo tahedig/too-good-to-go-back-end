@@ -751,7 +751,6 @@ func ensureFavoriteOffer(ctx context.Context, tx pgx.Tx, userID, offerID int64) 
 	return err
 }
 
-
 func ensureOfferTemplate(ctx context.Context, tx pgx.Tx, tpl seedOfferTemplate, storeID int64) error {
 	_, err := tx.Exec(ctx, `
 		INSERT INTO offer_templates (
