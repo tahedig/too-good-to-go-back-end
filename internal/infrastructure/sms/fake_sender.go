@@ -4,8 +4,10 @@ package sms
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"sync"
+	"time"
 
 	serviceinterface "github.com/tahedig/too-good-to-go/backend/internal/application/service/interface"
 	"github.com/tahedig/too-good-to-go/backend/pkg/logger"
@@ -36,7 +38,9 @@ func NewFakeSender(log *slog.Logger, debugBody bool) *FakeSender {
 
 var _ serviceinterface.SMSSender = (*FakeSender)(nil)
 
-func (f *FakeSender) Send(ctx context.Context, phone, body string) error {
+func (f *FakeSender) SendOTP(ctx context.Context, phone, code string, ttl time.Duration) error {
+	body := fmt.Sprintf("Your Too Good To Go verification code is %s. It expires in %d minutes.",
+		code, int(ttl.Minutes()))
 	f.mu.Lock()
 	f.sent = append(f.sent, Message{Phone: phone, Body: body})
 	f.mu.Unlock()

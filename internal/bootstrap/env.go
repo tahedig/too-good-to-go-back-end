@@ -40,10 +40,10 @@ type Config struct {
 	OTPResendCooldown time.Duration
 	// OTPExposeCode returns the generated code in the /auth/otp/request
 	// response so the flow can be tested end to end while SMS delivery is
-	// faked. Refused when APP_ENV is production.
-	OTPExposeCode bool
-	// SMSProvider selects the SMS implementation; only "fake" exists for now.
-	SMSProvider string
+	// faked. Refused in production or with a real SMS provider.
+	OTPExposeCode    bool
+	SMSProvider      string
+	FerzzAccessToken string
 
 	// AuthRateLimit requests per AuthRateWindow are allowed per client IP on
 	// the /auth/otp endpoints.
@@ -115,7 +115,8 @@ func LoadConfig() (*Config, error) {
 		OTPMaxAttempts:      p.intRange("OTP_MAX_ATTEMPTS", 5, 1, 20),
 		OTPResendCooldown:   p.duration("OTP_RESEND_COOLDOWN", time.Minute),
 		OTPExposeCode:       p.bool("OTP_EXPOSE_CODE", false),
-		SMSProvider:         p.oneOf("SMS_PROVIDER", SMSProviderFake, SMSProviderFake),
+		SMSProvider:         p.oneOf("SMS_PROVIDER", SMSProviderFake, SMSProviderFake, SMSProviderFerzz),
+		FerzzAccessToken:    p.string("FERZZ_ACCESS_TOKEN", ""),
 		AuthRateLimit:       p.intRange("AUTH_RATE_LIMIT", 20, 1, 10000),
 		AuthRateWindow:      p.duration("AUTH_RATE_WINDOW", time.Minute),
 		RedisURL:            p.string("REDIS_URL", ""),
@@ -141,6 +142,14 @@ func LoadConfig() (*Config, error) {
 	}
 	if cfg.OTPExposeCode && cfg.IsProduction() {
 		p.errs = append(p.errs, errors.New("OTP_EXPOSE_CODE must not be enabled in production"))
+	}
+	if cfg.SMSProvider == SMSProviderFerzz {
+		if cfg.FerzzAccessToken == "" {
+			p.errs = append(p.errs, errors.New("FERZZ_ACCESS_TOKEN is required when SMS_PROVIDER=ferzz"))
+		}
+		if cfg.OTPExposeCode {
+			p.errs = append(p.errs, errors.New("OTP_EXPOSE_CODE must not be enabled when SMS_PROVIDER=ferzz"))
+		}
 	}
 
 	if err := errors.Join(p.errs...); err != nil {

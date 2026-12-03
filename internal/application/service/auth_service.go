@@ -81,11 +81,12 @@ func (s *authService) RequestOTP(ctx context.Context, rawPhone string) (*service
 		return nil, exception.NewOTPResendTooSoon(retryAfter)
 	}
 
-	body := fmt.Sprintf("Your Too Good To Go verification code is %s. It expires in %d minutes.",
-		code, int(s.cfg.TTL.Minutes()))
-	if err := s.sms.Send(ctx, phone, body); err != nil {
-		// The code never reached the user, so do not leave it valid.
-		_ = s.repo.Delete(ctx, phone)
+	if err := s.sms.SendOTP(ctx, phone, code, s.cfg.TTL); err != nil {
+		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+		defer cancel()
+		if cleanupErr := s.repo.DeleteIfCurrent(cleanupCtx, otp); cleanupErr != nil {
+			logger.FromContext(ctx, s.log).Warn("failed to remove undelivered otp", "error", cleanupErr)
+		}
 		return nil, exception.NewInternalServer(fmt.Errorf("send sms: %w", err))
 	}
 

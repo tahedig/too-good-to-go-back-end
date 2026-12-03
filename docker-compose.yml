@@ -43,7 +43,9 @@ services:
       DATABASE_URL: postgres://app:app@db:5432/tgtg?sslmode=disable
       REDIS_URL: redis://redis:6379/0
       JWT_SECRET: change-me-to-a-long-random-string-32chars
-      OTP_EXPOSE_CODE: "true" # returns debug_code, since SMS is fake
+      OTP_EXPOSE_CODE: "${OTP_EXPOSE_CODE:-true}"
+      SMS_PROVIDER: "${SMS_PROVIDER:-fake}"
+      FERZZ_ACCESS_TOKEN: "${FERZZ_ACCESS_TOKEN:-}"
     ports:
       - "8080:8080"
     depends_on:

@@ -56,6 +56,13 @@ redis.call('HSET', KEYS[1], 'used', 1)
 return 1
 `)
 
+var deleteIfCurrentScript = goredis.NewScript(`
+if redis.call('HGET', KEYS[1], 'salt') == ARGV[1] then
+  return redis.call('DEL', KEYS[1])
+end
+return 0
+`)
+
 type otpRepository struct {
 	client goredis.UniversalClient
 	prefix string
@@ -105,8 +112,8 @@ func (r *otpRepository) MarkUsed(ctx context.Context, phone string) (bool, error
 	return n == 1, nil
 }
 
-func (r *otpRepository) Delete(ctx context.Context, phone string) error {
-	if err := r.client.Del(ctx, r.key(phone)).Err(); err != nil {
+func (r *otpRepository) DeleteIfCurrent(ctx context.Context, otp *model.OTP) error {
+	if err := deleteIfCurrentScript.Run(ctx, r.client, []string{r.key(otp.Phone)}, otp.Salt).Err(); err != nil {
 		return fmt.Errorf("redis delete otp: %w", err)
 	}
 	return nil
