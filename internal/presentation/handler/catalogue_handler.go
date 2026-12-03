@@ -160,7 +160,7 @@ func (h *catalogueHandler) HomeLastChance(c *gin.Context) {
 
 // SearchOffers godoc
 // @Summary      Offer catalogue
-// @Description  کاتالوگ آفرها با جستجو، فیلتر، مرتب‌سازی و pagination (cursor). فقط آفرهای قابل خرید نمایش داده می‌شوند. اگر sort ارسال نشود: با lat/lng نزدیک‌ترین، وگرنه جدیدترین. با تغییر فیلتر یا sort باید cursor را از اول شروع کرد.
+// @Description  کاتالوگ آفرها با جستجوی هیبرید (معنایی + فازی + متنی)، فیلتر، مرتب‌سازی و pagination (cursor). فقط آفرهای قابل خرید نمایش داده می‌شوند. اگر sort ارسال نشود: با q غیرخالی «relevance» (مرتبط‌ترین)، بدون q با lat/lng «nearest» (نزدیک‌ترین)، وگرنه «newest» (جدیدترین). با تغییر q، فیلتر یا sort باید cursor را از اول شروع کرد.
 // @Tags         offers
 // @Produce      json
 // @Param        q                 query string   false "Search text (offer title or store name)"
@@ -174,7 +174,7 @@ func (h *catalogueHandler) HomeLastChance(c *gin.Context) {
 // @Param        lat               query number   false "User latitude (fills distance_m)"
 // @Param        lng               query number   false "User longitude"
 // @Param        radius_km         query number   false "Only offers within this radius (needs lat & lng)" minimum(0) maximum(100)
-// @Param        sort              query string   false "Sort order" Enums(nearest,price_asc,price_desc,newest)
+// @Param        sort              query string   false "Sort order" Enums(relevance,nearest,price_asc,price_desc,newest)
 // @Param        limit             query int      false "Page size" minimum(1) maximum(50) default(20)
 // @Param        cursor            query string   false "next_cursor of the previous page"
 // @Param        X-Dev-User-Id     header int     false "DEV auth: users.id (fills is_favorite)"
@@ -231,7 +231,7 @@ func (h *catalogueHandler) OfferDetail(c *gin.Context) {
 
 // StoreOffers godoc
 // @Summary      Offers of one store
-// @Description  آفرهای یک فروشگاه با همان فیلترها و cursor کاتالوگ. {id} همان public id فروشگاه است. فروشگاه ناشناس یا غیرفعال لیست خالی می‌دهد.
+// @Description  آفرهای یک فروشگاه با همان جستجوی هیبرید، فیلترها و cursor کاتالوگ. {id} همان public id فروشگاه است. اگر sort ارسال نشود: با q غیرخالی «relevance»، بدون q با lat/lng «nearest»، وگرنه «newest». فروشگاه ناشناس یا غیرفعال لیست خالی می‌دهد.
 // @Tags         offers
 // @Produce      json
 // @Param        id                path   string   true  "Store public id (UUID)"
@@ -245,7 +245,7 @@ func (h *catalogueHandler) OfferDetail(c *gin.Context) {
 // @Param        exclude_allergens query []string false "Hide offers containing ANY of these" Enums(gluten,dairy,egg,peanut,nuts,soy,fish,shellfish,sesame) collectionFormat(csv)
 // @Param        lat               query number   false "User latitude (fills distance_m)"
 // @Param        lng               query number   false "User longitude"
-// @Param        sort              query string   false "Sort order" Enums(nearest,price_asc,price_desc,newest)
+// @Param        sort              query string   false "Sort order" Enums(relevance,nearest,price_asc,price_desc,newest)
 // @Param        limit             query int      false "Page size" minimum(1) maximum(50) default(20)
 // @Param        cursor            query string   false "next_cursor of the previous page"
 // @Param        X-Dev-User-Id     header int     false "DEV auth: users.id (fills is_favorite)"

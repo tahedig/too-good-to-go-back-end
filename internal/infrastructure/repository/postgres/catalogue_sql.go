@@ -4,11 +4,45 @@
 package postgres
 
 // catalogue_search (from catalogue_search.sql)
-const sqlCatalogueSearch = `WITH base AS (
+const sqlCatalogueSearch = `WITH vec_candidates AS (
+    SELECT o.id, (1.0 - (o.embedding <=> $19::vector)) AS vec_sim
+    FROM offers o
+    WHERE $19::vector IS NOT NULL
+      AND o.deleted_at IS NULL
+      AND o.status = 'active'
+      AND o.embedding IS NOT NULL
+      AND ($20::text IS NULL OR o.embedding_model = $20::text)
+    ORDER BY o.embedding <=> $19::vector
+    LIMIT 200
+), base AS (
     SELECT e.*,
-           fn_distance_m($10::float8, $11::float8, e.store_lat, e.store_lng) AS distance_m
+           fn_distance_m($10::float8, $11::float8, e.store_lat, e.store_lng) AS distance_m,
+           (round(-(
+               CASE WHEN ($1::text IS NOT NULL AND (fn_normalize_persian(e.title) ILIKE $1::text ESCAPE '\' OR fn_normalize_persian(e.store_name) ILIKE $1::text ESCAPE '\')) THEN 0.50 ELSE 0.0 END
+               + CASE WHEN $18::text IS NOT NULL THEN
+                   0.45 * GREATEST(
+                       word_similarity($18::text, fn_normalize_persian(e.title)),
+                       word_similarity($18::text, fn_normalize_persian(e.store_name)),
+                       word_similarity($18::text, fn_normalize_persian(e.category_name)),
+                       word_similarity($18::text, fn_normalize_persian(COALESCE(e.description, '')))
+                   )
+                 ELSE 0.0 END
+               + CASE WHEN vc.vec_sim IS NOT NULL THEN
+                   0.70 * GREATEST(0.0, vc.vec_sim)
+                 ELSE 0.0 END
+           ) * 1000000))::bigint AS relevance_key
     FROM eligible_offers e
-    WHERE ($1::text  IS NULL OR e.title ILIKE $1::text ESCAPE '\' OR e.store_name ILIKE $1::text ESCAPE '\')
+    LEFT JOIN vec_candidates vc ON vc.id = e.id
+    WHERE ($1::text  IS NULL
+           OR fn_normalize_persian(e.title) ILIKE $1::text ESCAPE '\'
+           OR fn_normalize_persian(e.store_name) ILIKE $1::text ESCAPE '\'
+           OR ($18::text IS NOT NULL AND (
+               word_similarity($18::text, fn_normalize_persian(e.title)) >= 0.30
+               OR word_similarity($18::text, fn_normalize_persian(e.store_name)) >= 0.30
+               OR word_similarity($18::text, fn_normalize_persian(e.category_name)) >= 0.30
+               OR word_similarity($18::text, fn_normalize_persian(COALESCE(e.description, ''))) >= 0.25
+           ))
+           OR (vc.id IS NOT NULL AND vc.vec_sim >= 0.25))
       AND ($2::smallint[]  IS NULL OR e.category_id = ANY($2::smallint[]))
       AND ($3::category_kind  IS NULL OR e.category_kind = $3::category_kind)
       AND ($4::bigint  IS NULL OR e.price >= $4::bigint)
@@ -22,6 +56,7 @@ const sqlCatalogueSearch = `WITH base AS (
     SELECT b.*, CASE $12::text WHEN 'nearest'    THEN b.distance_m
                          WHEN 'price_asc'  THEN b.price
                          WHEN 'price_desc' THEN -b.price
+                         WHEN 'relevance'  THEN b.relevance_key
                          ELSE -b.id END AS sort_key           -- newest = highest id first
     FROM base b
 )

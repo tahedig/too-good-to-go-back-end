@@ -16,6 +16,7 @@ import (
 	"github.com/tahedig/too-good-to-go/backend/internal/domain/exception"
 	"github.com/tahedig/too-good-to-go/backend/internal/domain/model"
 	"github.com/tahedig/too-good-to-go/backend/internal/domain/repository"
+	"github.com/tahedig/too-good-to-go/backend/internal/infrastructure/embedding"
 )
 
 const (
@@ -35,6 +36,7 @@ const (
 	catMaxListItems     = 20
 	catMaxCategoryID    = 32767
 	catCursorMaxEncoded = 200
+	catSortRelevance    = "relevance"
 	catSortNearest      = "nearest"
 	catSortPriceAsc     = "price_asc"
 	catSortPriceDesc    = "price_desc"
@@ -50,13 +52,19 @@ const (
 var catAllergenCodes = []string{"gluten", "dairy", "egg", "peanut", "nuts", "soy", "fish", "shellfish", "sesame"}
 
 type catalogueService struct {
-	repo repository.CatalogueRepository
-	now  func() time.Time
+	repo     repository.CatalogueRepository
+	embedder serviceinterface.EmbeddingService
+	now      func() time.Time
 }
 
-// NewCatalogueService creates a CatalogueService.
+// NewCatalogueService creates a CatalogueService without vector embeddings (keyword+trigram only).
 func NewCatalogueService(repo repository.CatalogueRepository) serviceinterface.CatalogueService {
 	return &catalogueService{repo: repo, now: time.Now}
+}
+
+// NewCatalogueServiceWithEmbedding creates a CatalogueService with hybrid semantic search enabled.
+func NewCatalogueServiceWithEmbedding(repo repository.CatalogueRepository, embedder serviceinterface.EmbeddingService) serviceinterface.CatalogueService {
+	return &catalogueService{repo: repo, embedder: embedder, now: time.Now}
 }
 
 // ---------------------------------------------------------------- home
@@ -175,17 +183,20 @@ func (s *catalogueService) search(ctx context.Context, storeID string, q dto.Cat
 	sort := strings.ToLower(strings.TrimSpace(q.Sort))
 	switch sort {
 	case "":
-		sort = catSortNewest
-		if lat != nil {
+		if text != "" {
+			sort = catSortRelevance
+		} else if lat != nil {
 			sort = catSortNearest
+		} else {
+			sort = catSortNewest
 		}
 	case catSortNearest:
 		if lat == nil {
 			v.add("sort", "nearest requires lat and lng")
 		}
-	case catSortPriceAsc, catSortPriceDesc, catSortNewest:
+	case catSortRelevance, catSortPriceAsc, catSortPriceDesc, catSortNewest:
 	default:
-		v.add("sort", "must be one of nearest, price_asc, price_desc, newest")
+		v.add("sort", "must be one of relevance, nearest, price_asc, price_desc, newest")
 	}
 	limit := v.limit(q.Limit, catDefaultLimit, catMaxLimit)
 	cur := v.cursor(q.Cursor, "catalogue:"+sort)
@@ -193,8 +204,20 @@ func (s *catalogueService) search(ctx context.Context, storeID string, q dto.Cat
 		return nil, err
 	}
 
+	var rawQuery, queryVector, queryModel string
+	if text != "" {
+		rawQuery = embedding.NormalizeText(text)
+		if s.embedder != nil && s.embedder.Enabled() {
+			if vec, embErr := s.embedder.Embed(ctx, rawQuery); embErr == nil {
+				queryVector = embedding.FormatVectorLiteral(vec)
+				queryModel = s.embedder.ModelID()
+			}
+		}
+	}
+
 	rows, err := s.repo.Search(ctx, model.CatalogueSearch{
-		Query: text, CategoryIDs: cats, Kind: kind, PriceMin: q.PriceMin, PriceMax: q.PriceMax,
+		Query: text, RawQuery: rawQuery, QueryVector: queryVector, QueryModel: queryModel,
+		CategoryIDs: cats, Kind: kind, PriceMin: q.PriceMin, PriceMax: q.PriceMax,
 		PickupFrom: q.PickupFrom, PickupTo: q.PickupTo, ExcludeAllergens: allergens,
 		StorePublicID: storeID, Lat: lat, Lng: lng, RadiusKm: radius, Sort: sort,
 		Cursor: cur, UserID: q.UserID, Limit: limit + 1,
@@ -252,6 +275,7 @@ func (s *catalogueService) Filters(ctx context.Context) (*dto.CatalogueFiltersRe
 		Allergens:  make([]dto.FilterOption, 0, len(data.Allergens)),
 		Price:      dto.FilterPriceRange{Min: data.PriceMin, Max: data.PriceMax},
 		SortOptions: []dto.FilterOption{
+			{Value: catSortRelevance, Label: "مرتبط‌ترین"},
 			{Value: catSortNearest, Label: "نزدیک‌ترین"},
 			{Value: catSortPriceAsc, Label: "ارزان‌ترین"},
 			{Value: catSortPriceDesc, Label: "گران‌ترین"},

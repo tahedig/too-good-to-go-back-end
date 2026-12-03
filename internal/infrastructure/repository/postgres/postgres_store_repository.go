@@ -11,6 +11,7 @@ import (
 
 	"github.com/tahedig/too-good-to-go/backend/internal/domain/model"
 	"github.com/tahedig/too-good-to-go/backend/internal/domain/repository"
+	"github.com/tahedig/too-good-to-go/backend/internal/infrastructure/embedding"
 	"github.com/tahedig/too-good-to-go/backend/pkg/security"
 )
 
@@ -134,8 +135,10 @@ func (r *storeRepository) ListAdmin(ctx context.Context, filter repository.Admin
 		filter.Sort = "newest"
 	}
 	search := ""
+	rawSearch := ""
 	if filter.Search != "" {
-		search = "%" + escapeLike(strings.TrimSpace(filter.Search)) + "%"
+		rawSearch = embedding.NormalizeText(filter.Search)
+		search = "%" + escapeLike(rawSearch) + "%"
 	}
 	params := []any{
 		filter.Status,
@@ -144,6 +147,7 @@ func (r *storeRepository) ListAdmin(ctx context.Context, filter repository.Admin
 		filter.AcceptsOrders,
 		search,
 		filter.IncludeDeleted,
+		rawSearch,
 	}
 	page := &repository.AdminStorePage{Items: []*model.Store{}}
 
@@ -158,9 +162,14 @@ WHERE ($1::text = '' OR s.status::text = $1)
   AND ($2::smallint IS NULL OR s.category_id = $2)
   AND ($3::text = '' OR s.city = $3)
   AND ($4::boolean IS NULL OR s.accepts_orders = $4)
-  AND ($5::text = '' OR s.name ILIKE $5 ESCAPE '\' OR s.slug ILIKE $5 ESCAPE '\'
-       OR s.city ILIKE $5 ESCAPE '\' OR coalesce(s.owner_name, '') ILIKE $5 ESCAPE '\'
-       OR coalesce(u.full_name, '') ILIKE $5 ESCAPE '\')
+  AND ($5::text = '' OR fn_normalize_persian(s.name) ILIKE $5 ESCAPE '\' OR fn_normalize_persian(s.slug) ILIKE $5 ESCAPE '\'
+       OR fn_normalize_persian(s.city) ILIKE $5 ESCAPE '\' OR fn_normalize_persian(coalesce(s.owner_name, '')) ILIKE $5 ESCAPE '\'
+       OR fn_normalize_persian(coalesce(u.full_name, '')) ILIKE $5 ESCAPE '\'
+       OR ($7::text <> '' AND (
+           word_similarity($7::text, fn_normalize_persian(s.name)) >= 0.40
+           OR word_similarity($7::text, fn_normalize_persian(coalesce(s.owner_name, ''))) >= 0.45
+           OR word_similarity($7::text, fn_normalize_persian(coalesce(u.full_name, ''))) >= 0.45
+       )))
   AND ($6::boolean OR s.deleted_at IS NULL)`, params...).Scan(&page.Total); err != nil {
 				return fmt.Errorf("count admin stores: %w", err)
 			}
@@ -183,13 +192,18 @@ WHERE ($1::text = '' OR s.status::text = $1)
   AND ($2::smallint IS NULL OR s.category_id = $2)
   AND ($3::text = '' OR s.city = $3)
   AND ($4::boolean IS NULL OR s.accepts_orders = $4)
-  AND ($5::text = '' OR s.name ILIKE $5 ESCAPE '\' OR s.slug ILIKE $5 ESCAPE '\'
-       OR s.city ILIKE $5 ESCAPE '\' OR coalesce(s.owner_name, '') ILIKE $5 ESCAPE '\'
-       OR coalesce(u.full_name, '') ILIKE $5 ESCAPE '\')
+  AND ($5::text = '' OR fn_normalize_persian(s.name) ILIKE $5 ESCAPE '\' OR fn_normalize_persian(s.slug) ILIKE $5 ESCAPE '\'
+       OR fn_normalize_persian(s.city) ILIKE $5 ESCAPE '\' OR fn_normalize_persian(coalesce(s.owner_name, '')) ILIKE $5 ESCAPE '\'
+       OR fn_normalize_persian(coalesce(u.full_name, '')) ILIKE $5 ESCAPE '\'
+       OR ($7::text <> '' AND (
+           word_similarity($7::text, fn_normalize_persian(s.name)) >= 0.40
+           OR word_similarity($7::text, fn_normalize_persian(coalesce(s.owner_name, ''))) >= 0.45
+           OR word_similarity($7::text, fn_normalize_persian(coalesce(u.full_name, ''))) >= 0.45
+       )))
   AND ($6::boolean OR s.deleted_at IS NULL)
-  AND ($7::timestamptz IS NULL OR (s.created_at, s.id) %s ($7::timestamptz, $8::bigint))
+  AND ($8::timestamptz IS NULL OR (s.created_at, s.id) %s ($8::timestamptz, $9::bigint))
 ORDER BY s.created_at %s, s.id %s
-LIMIT $9`, storeSelect, operator, order, order)
+LIMIT $10`, storeSelect, operator, order, order)
 			args := append(append([]any{}, params...), cursorTime, cursorID, filter.Limit)
 			rows, err := tx.Query(ctx, query, args...)
 			if err != nil {

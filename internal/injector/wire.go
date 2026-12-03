@@ -39,6 +39,7 @@ func InitializeApp(cfg *bootstrap.Config, log *slog.Logger, version string) (*Ap
 		provideHealthService,
 		provideTokenManager,
 		provideAuthService,
+		provideEmbeddingService,
 		provideCatalogueService,
 		provideCatalogueHandler,
 		provideUserAuth,
