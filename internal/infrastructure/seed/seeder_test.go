@@ -226,6 +226,11 @@ func TestRun_IdempotentIntegration(t *testing.T) {
 		{"SELECT count(*) FROM offers", len(defaultOffers)},
 		{"SELECT count(*) FROM orders", len(defaultOrders)},
 		{"SELECT count(*) FROM order_items", len(defaultOrders)},
+		{"SELECT count(*) FROM offer_templates", len(defaultOfferTemplates)},
+		{"SELECT count(*) FROM refunds", 2},
+		{"SELECT count(*) FROM support_tickets", len(defaultSupportTickets)},
+		{"SELECT count(*) FROM admin_activity_log", len(defaultAdminActivities)},
+		{"SELECT count(*) FROM category_commission_overrides", 0},
 	}
 	for _, c := range checks {
 		var got int
@@ -235,5 +240,30 @@ func TestRun_IdempotentIntegration(t *testing.T) {
 		if got != c.want {
 			t.Fatalf("query %q: got %d, want %d", c.query, got, c.want)
 		}
+	}
+
+	// Simulate a pre-existing paid, cancelled demo order without a refund, then
+	// verify two seed runs backfill and leave exactly one refund.
+	if _, err := pool.Exec(ctx, `
+		DELETE FROM refunds r
+		USING orders o
+		WHERE r.order_id = o.id AND o.public_id = '33333333-3333-4333-8333-333333333017'::uuid`); err != nil {
+		t.Fatalf("delete refund for backfill test: %v", err)
+	}
+	if _, err := Run(ctx, pool, seedCfg); err != nil {
+		t.Fatalf("backfill seed run 1: %v", err)
+	}
+	if _, err := Run(ctx, pool, seedCfg); err != nil {
+		t.Fatalf("backfill seed run 2: %v", err)
+	}
+	var refundCount int
+	if err := pool.QueryRow(ctx, `
+		SELECT count(*) FROM refunds r
+		JOIN orders o ON o.id = r.order_id
+		WHERE o.public_id = '33333333-3333-4333-8333-333333333017'::uuid`).Scan(&refundCount); err != nil {
+		t.Fatalf("count backfilled refunds: %v", err)
+	}
+	if refundCount != 1 {
+		t.Fatalf("expected exactly 1 backfilled refund after two seed runs, got %d", refundCount)
 	}
 }

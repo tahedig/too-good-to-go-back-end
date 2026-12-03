@@ -10,11 +10,12 @@ import (
 // Phone numbers are read from environment variables so environment-specific
 // accounts stay out of source control.
 type Config struct {
-	AppEnv         string
-	AllowNonDev    bool
-	AdminPhone     string
-	VendorPhones   []string
-	CustomerPhones []string
+	AppEnv                string
+	AllowNonDev           bool
+	AdminPhone            string
+	VendorPhones          []string
+	CustomerPhones        []string
+	SeedCategoryOverrides bool
 }
 
 type seedStore struct {

@@ -84,6 +84,7 @@ func Run(ctx context.Context, pool *pgxpool.Pool, cfg Config) (*Summary, error) 
 		vendorUserIDs := make([]int64, len(vendorPhones))
 		vendorNames := []string{"فروشنده اول دمو (علی رضایی)", "فروشنده دوم دمو (مریم کریمی)"}
 		businessNames := []string{"گروه غذایی ولیعصر", "هلدینگ کافه و سلامت رشد"}
+		vendorRates := []float64{12.00, 14.50}
 		for i, phone := range vendorPhones {
 			name := fmt.Sprintf("فروشنده دمو %d", i+1)
 			if i < len(vendorNames) {
@@ -98,7 +99,11 @@ func Run(ctx context.Context, pool *pgxpool.Pool, cfg Config) (*Summary, error) 
 			if i < len(businessNames) {
 				biz = businessNames[i]
 			}
-			vid, err := ensureVendor(ctx, tx, uid, biz, phone)
+			rate := 15.00
+			if i < len(vendorRates) {
+				rate = vendorRates[i]
+			}
+			vid, err := ensureVendor(ctx, tx, uid, biz, phone, rate)
 			if err != nil {
 				return fmt.Errorf("seed vendor %d: %w", i, err)
 			}
@@ -231,12 +236,14 @@ func Run(ctx context.Context, pool *pgxpool.Pool, cfg Config) (*Summary, error) 
 		}
 		summary.FavoriteOffers = len(defaultFavoriteOffers)
 
-		for _, co := range defaultCommissionOverrides {
-			if err := ensureCommissionOverride(ctx, tx, co, adminID); err != nil {
-				return fmt.Errorf("seed commission override %d: %w", co.CategoryID, err)
+		if cfg.SeedCategoryOverrides {
+			for _, co := range defaultCommissionOverrides {
+				if err := ensureCommissionOverride(ctx, tx, co, adminID); err != nil {
+					return fmt.Errorf("seed commission override %d: %w", co.CategoryID, err)
+				}
 			}
+			summary.CommissionOverrides = len(defaultCommissionOverrides)
 		}
-		summary.CommissionOverrides = len(defaultCommissionOverrides)
 
 		for _, tk := range defaultSupportTickets {
 			cid := customerIDs[tk.CustomerIndex%len(customerIDs)]
@@ -287,13 +294,19 @@ func upsertUserWithRole(ctx context.Context, tx pgx.Tx, phone, fullName, avatarU
 	return userID, nil
 }
 
-func ensureVendor(ctx context.Context, tx pgx.Tx, ownerUserID int64, businessName, contactPhone string) (int64, error) {
+func ensureVendor(ctx context.Context, tx pgx.Tx, ownerUserID int64, businessName, contactPhone string, commissionRate float64) (int64, error) {
 	var vendorID int64
 	err := tx.QueryRow(ctx, `
 		SELECT id FROM vendors WHERE owner_user_id = $1 AND business_name = $2 LIMIT 1`,
 		ownerUserID, businessName,
 	).Scan(&vendorID)
 	if err == nil {
+		if _, err := tx.Exec(ctx, `
+			UPDATE vendors SET commission_rate = COALESCE(commission_rate, $2) WHERE id = $1`,
+			vendorID, commissionRate,
+		); err != nil {
+			return 0, err
+		}
 		return vendorID, nil
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
@@ -301,10 +314,10 @@ func ensureVendor(ctx context.Context, tx pgx.Tx, ownerUserID int64, businessNam
 	}
 
 	err = tx.QueryRow(ctx, `
-		INSERT INTO vendors (owner_user_id, business_name, contact_phone)
-		VALUES ($1, $2, $3)
+		INSERT INTO vendors (owner_user_id, business_name, contact_phone, commission_rate)
+		VALUES ($1, $2, $3, $4)
 		RETURNING id`,
-		ownerUserID, businessName, contactPhone,
+		ownerUserID, businessName, contactPhone, commissionRate,
 	).Scan(&vendorID)
 	return vendorID, err
 }
@@ -503,9 +516,10 @@ func ensureOrder(
 	var existingID int64
 	err := tx.QueryRow(ctx, `SELECT id FROM orders WHERE public_id = $1::uuid`, ord.PublicID).Scan(&existingID)
 	if err == nil {
-		var refunded bool
-		_ = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM refunds WHERE order_id = $1)`, existingID).Scan(&refunded)
-		return refunded, nil
+		if ord.Status == enum.OrderStatusCancelled && ord.WithPayment {
+			return ensureOrderRefund(ctx, tx, existingID, customerID, ord, now)
+		}
+		return false, nil
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return false, err
@@ -605,40 +619,76 @@ func ensureOrder(
 	if ord.WithPayment && itemsTotal > 0 {
 		authority := "seed-auth-" + ord.IdempotencyKey
 		providerRef := "seed-ref-" + ord.PickupCode
-		var paymentID int64
-		if err := tx.QueryRow(ctx, `
+		if _, err := tx.Exec(ctx, `
 			INSERT INTO payments (order_id, provider, amount, status, authority, provider_ref, paid_at)
 			VALUES ($1, 'internal_sandbox', $2, 'succeeded', $3, $4, $5)
-			ON CONFLICT (provider, authority) DO UPDATE SET order_id = payments.order_id
-			RETURNING id`,
+			ON CONFLICT (provider, authority) DO NOTHING`,
 			orderID, itemsTotal, authority, providerRef, paidAt,
-		).Scan(&paymentID); err != nil {
+		); err != nil {
 			return false, err
 		}
 
 		if ord.Status == enum.OrderStatusCancelled {
-			initiatedBy := ord.CancelledBy
-			if initiatedBy == "" {
-				initiatedBy = "customer"
-			}
-			refundRef := "seed-refund-" + ord.PickupCode
-			if _, err := tx.Exec(ctx, `
-				INSERT INTO refunds (
-					payment_id, order_id, amount, reason, initiated_by, status,
-					provider_ref, requested_by, processed_at
-				)
-				SELECT $1, $2, $3, $4, $5::actor_type, 'succeeded', $6, $7, $8
-				WHERE NOT EXISTS (SELECT 1 FROM refunds WHERE order_id = $2)`,
-				paymentID, orderID, itemsTotal, ord.CancelReason, initiatedBy,
-				refundRef, customerID, cancelledAt,
-			); err != nil {
+			var err error
+			refunded, err = ensureOrderRefund(ctx, tx, orderID, customerID, ord, now)
+			if err != nil {
 				return false, err
 			}
-			refunded = true
 		}
 	}
 
 	return refunded, nil
+}
+
+func ensureOrderRefund(
+	ctx context.Context,
+	tx pgx.Tx,
+	orderID, customerID int64,
+	ord seedOrder,
+	now time.Time,
+) (bool, error) {
+	var paymentID int64
+	var amount int64
+	var paidAt *time.Time
+	err := tx.QueryRow(ctx, `
+		SELECT id, amount, paid_at
+		FROM payments
+		WHERE order_id = $1 AND status = 'succeeded'
+		ORDER BY id DESC
+		LIMIT 1`, orderID).Scan(&paymentID, &amount, &paidAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+
+	initiatedBy := ord.CancelledBy
+	if initiatedBy == "" {
+		initiatedBy = "customer"
+	}
+	reason := ord.CancelReason
+	if reason == "" {
+		reason = "لغو سفارش"
+	}
+	processedAt := now.Add(ord.CreatedOffset + 30*time.Minute)
+	if paidAt != nil {
+		processedAt = paidAt.Add(30 * time.Minute)
+	}
+	refundRef := "seed-refund-" + ord.PickupCode
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO refunds (
+			payment_id, order_id, amount, reason, initiated_by, status,
+			provider_ref, requested_by, processed_at
+		)
+		SELECT $1, $2, $3, $4, $5::actor_type, 'succeeded', $6, $7, $8
+		WHERE NOT EXISTS (SELECT 1 FROM refunds WHERE order_id = $2)`,
+		paymentID, orderID, amount, reason, initiatedBy,
+		refundRef, customerID, processedAt,
+	); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 func ensureVendorSubscription(
