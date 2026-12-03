@@ -37,6 +37,7 @@ type seedStore struct {
 	RatingAvg          float64
 	RatingCount        int
 	MealsSaved         int
+	LogoURL            string
 	ImageURL           string
 }
 
@@ -98,7 +99,8 @@ var defaultStores = []seedStore{
 		RatingAvg:          4.70,
 		RatingCount:        48,
 		MealsSaved:         135,
-		ImageURL:           "https://cdn.example.local/stores/bakery-valiasr.jpg",
+		LogoURL:            "https://picsum.photos/seed/tgtg-logo-bakery-valiasr/256/256",
+		ImageURL:           "https://picsum.photos/seed/tgtg-store-bakery-valiasr/800/500",
 	},
 	{
 		PublicID:           "11111111-1111-4111-8111-111111111002",
@@ -120,7 +122,8 @@ var defaultStores = []seedStore{
 		RatingAvg:          4.50,
 		RatingCount:        32,
 		MealsSaved:         89,
-		ImageURL:           "https://cdn.example.local/stores/pizza-araz.jpg",
+		LogoURL:            "https://picsum.photos/seed/tgtg-logo-pizza-araz/256/256",
+		ImageURL:           "https://picsum.photos/seed/tgtg-store-pizza-araz/800/500",
 	},
 	{
 		PublicID:           "11111111-1111-4111-8111-111111111003",
@@ -142,7 +145,8 @@ var defaultStores = []seedStore{
 		RatingAvg:          4.85,
 		RatingCount:        64,
 		MealsSaved:         210,
-		ImageURL:           "https://cdn.example.local/stores/cafe-roshd.jpg",
+		LogoURL:            "https://picsum.photos/seed/tgtg-logo-cafe-roshd/256/256",
+		ImageURL:           "https://picsum.photos/seed/tgtg-store-cafe-roshd/800/500",
 	},
 	{
 		PublicID:           "11111111-1111-4111-8111-111111111004",
@@ -164,7 +168,8 @@ var defaultStores = []seedStore{
 		RatingAvg:          4.35,
 		RatingCount:        21,
 		MealsSaved:         54,
-		ImageURL:           "https://cdn.example.local/stores/supermarket-sabz.jpg",
+		LogoURL:            "https://picsum.photos/seed/tgtg-logo-supermarket-sabz/256/256",
+		ImageURL:           "https://picsum.photos/seed/tgtg-store-supermarket-sabz/800/500",
 	},
 	{
 		PublicID:           "11111111-1111-4111-8111-111111111005",
@@ -186,7 +191,8 @@ var defaultStores = []seedStore{
 		RatingAvg:          4.60,
 		RatingCount:        39,
 		MealsSaved:         112,
-		ImageURL:           "https://cdn.example.local/stores/iranian-golestan.jpg",
+		LogoURL:            "https://picsum.photos/seed/tgtg-logo-iranian-golestan/256/256",
+		ImageURL:           "https://picsum.photos/seed/tgtg-store-iranian-golestan/800/500",
 	},
 	{
 		PublicID:           "11111111-1111-4111-8111-111111111006",
@@ -208,7 +214,8 @@ var defaultStores = []seedStore{
 		RatingAvg:          0,
 		RatingCount:        0,
 		MealsSaved:         0,
-		ImageURL:           "https://cdn.example.local/stores/salad-bahar.jpg",
+		LogoURL:            "https://picsum.photos/seed/tgtg-logo-salad-bahar/256/256",
+		ImageURL:           "https://picsum.photos/seed/tgtg-store-salad-bahar/800/500",
 	},
 }
 
@@ -813,4 +820,189 @@ var defaultFavoriteOffers = []seedFavoriteOffer{
 	{CustomerIndex: 0, OfferPublicID: "22222222-2222-4222-8222-222222222010"},
 	{CustomerIndex: 1, OfferPublicID: "22222222-2222-4222-8222-222222222002"},
 	{CustomerIndex: 1, OfferPublicID: "22222222-2222-4222-8222-222222222011"},
+}
+
+
+type seedOfferTemplate struct {
+	StoreSlug     string
+	OfferType     string
+	Title         string
+	Description   string
+	Allergens     []string
+	ImageURL      string
+	CategoryID    int16
+	OriginalPrice int64
+	DiscountPrice int64
+	Quantity      int
+	PickupStart   string
+	PickupEnd     string
+	DaysOfWeek    []int16
+	IsActive      bool
+}
+
+var defaultOfferTemplates = []seedOfferTemplate{
+	{
+		StoreSlug:     "seed-bakery-valiasr",
+		OfferType:     "surprise_bag",
+		Title:         "قالب روزانه بسته نان و شیرینی ولیعصر",
+		Description:   "قالب تکرارشونده روزانه شامل ترکیبی از نان تازه و شیرینی‌های عصرگاهی.",
+		Allergens:     []string{"gluten", "sesame"},
+		ImageURL:      "https://picsum.photos/seed/tgtg-tpl-001/600/400",
+		CategoryID:    1,
+		OriginalPrice: 180000,
+		DiscountPrice: 85000,
+		Quantity:      8,
+		PickupStart:   "18:00",
+		PickupEnd:     "20:30",
+		DaysOfWeek:    []int16{0, 1, 2, 3, 4, 5},
+		IsActive:      true,
+	},
+	{
+		StoreSlug:     "seed-pizza-araz",
+		OfferType:     "surprise_bag",
+		Title:         "قالب آخر شب پیتزا آراز",
+		Description:   "بسته سورپرایز پیتزا و پیش‌غذای گرم آماده تحویل در ساعت پایانی.",
+		Allergens:     []string{"gluten", "dairy"},
+		ImageURL:      "https://picsum.photos/seed/tgtg-tpl-002/600/400",
+		CategoryID:    7,
+		OriginalPrice: 320000,
+		DiscountPrice: 150000,
+		Quantity:      5,
+		PickupStart:   "21:00",
+		PickupEnd:     "22:30",
+		DaysOfWeek:    []int16{0, 1, 2, 3, 4, 5, 6},
+		IsActive:      true,
+	},
+	{
+		StoreSlug:     "seed-cafe-roshd",
+		OfferType:     "surprise_bag",
+		Title:         "قالب عصرانه کیک و کافه رشد",
+		Description:   "مجموعه روزانه کیک خانگی، مافین و اسنک سرد ویژه ساعات عصر.",
+		Allergens:     []string{"gluten", "dairy", "egg"},
+		ImageURL:      "https://picsum.photos/seed/tgtg-tpl-003/600/400",
+		CategoryID:    3,
+		OriginalPrice: 240000,
+		DiscountPrice: 115000,
+		Quantity:      6,
+		PickupStart:   "17:30",
+		PickupEnd:     "19:30",
+		DaysOfWeek:    []int16{0, 1, 2, 3, 4},
+		IsActive:      true,
+	},
+	{
+		StoreSlug:     "seed-supermarket-sabz",
+		OfferType:     "surprise_bag",
+		Title:         "قالب سبد میوه و سبزیجات روز",
+		Description:   "سبد روزانه میوه و سبزیجات تازه بسته‌بندی‌شده با تخفیف ویژه.",
+		Allergens:     []string{},
+		ImageURL:      "https://picsum.photos/seed/tgtg-tpl-004/600/400",
+		CategoryID:    16,
+		OriginalPrice: 210000,
+		DiscountPrice: 95000,
+		Quantity:      10,
+		PickupStart:   "19:00",
+		PickupEnd:     "21:00",
+		DaysOfWeek:    []int16{0, 1, 2, 3, 4, 5},
+		IsActive:      true,
+	},
+	{
+		StoreSlug:     "seed-iranian-golestan",
+		OfferType:     "surprise_bag",
+		Title:         "قالب غذای ایرانی پایان شیفت ناهار",
+		Description:   "بسته غذای گرم ایرانی شامل خورشت روز و برنج ایرانی برای تحویل عصر.",
+		Allergens:     []string{},
+		ImageURL:      "https://picsum.photos/seed/tgtg-tpl-005/600/400",
+		CategoryID:    5,
+		OriginalPrice: 350000,
+		DiscountPrice: 165000,
+		Quantity:      4,
+		PickupStart:   "15:00",
+		PickupEnd:     "16:30",
+		DaysOfWeek:    []int16{0, 1, 2, 3, 4, 5},
+		IsActive:      true,
+	},
+}
+
+type seedCommissionOverride struct {
+	CategoryID     int16
+	CommissionRate float64
+}
+
+var defaultCommissionOverrides = []seedCommissionOverride{
+	{CategoryID: 1, CommissionRate: 12.00}, // bakery
+	{CategoryID: 3, CommissionRate: 14.50}, // cafe
+}
+
+type seedSupportTicket struct {
+	PublicID      string
+	CustomerIndex int
+	Subject       string
+	Body          string
+	Status        string
+	AdminReply    string
+}
+
+var defaultSupportTickets = []seedSupportTicket{
+	{
+		PublicID:      "88888888-8888-4888-8888-888888888001",
+		CustomerIndex: 0,
+		Subject:       "تاخیر در بازپرداخت سفارش لغوشده",
+		Body:          "سلام، سفارش پیتزا آراز را پیش از مهلت لغو کردم؛ مبلغ چه زمانی به حساب برمی‌گردد؟",
+		Status:        "resolved",
+		AdminReply:    "سلام سارا عزیز، بازپرداخت شما با موفقیت انجام شده و ظرف ۲۴ ساعت کاری در حسابتان می‌نشیند.",
+	},
+	{
+		PublicID:      "88888888-8888-4888-8888-888888888002",
+		CustomerIndex: 1,
+		Subject:       "سوال درباره بسته‌بندی بدون گلوتن",
+		Body:          "آیا بسته‌های سوپرمارکت سبز برای افراد حساس به گلوتن مناسب است؟",
+		Status:        "in_progress",
+		AdminReply:    "در حال بررسی مشخصات آلرژن‌ها با فروشگاه هستیم و به‌زودی اطلاع می‌دهیم.",
+	},
+	{
+		PublicID:      "88888888-8888-4888-8888-888888888003",
+		CustomerIndex: 0,
+		Subject:       "پیشنهاد افزودن فروشگاه جدید در محله ونک",
+		Body:          "لطفاً نانوایی‌های بیشتری در محدوده میدان ونک به اپلیکیشن اضافه کنید.",
+		Status:        "open",
+	},
+}
+
+type seedAdminActivity struct {
+	PublicID   string
+	Action     string
+	EntityType string
+	EntityID   string
+	Details    string
+}
+
+var defaultAdminActivities = []seedAdminActivity{
+	{
+		PublicID:   "99999999-9999-4999-8999-999999999001",
+		Action:     "store.approve",
+		EntityType: "store",
+		EntityID:   "11111111-1111-4111-8111-111111111001",
+		Details:    `{"store_name":"نانوایی و شیرینی‌پزی ولیعصر","note":"تایید مدارک اولیه"}`,
+	},
+	{
+		PublicID:   "99999999-9999-4999-8999-999999999002",
+		Action:     "subscription.approve",
+		EntityType: "vendor_subscription",
+		EntityID:   "55555555-5555-4555-8555-555555555001",
+		Details:    `{"plan_code":"growth"}`,
+	},
+	{
+		PublicID:   "99999999-9999-4999-8999-999999999003",
+		Action:     "settlement.complete",
+		EntityType: "payout_request",
+		EntityID:   "66666666-6666-4666-8666-666666666001",
+		Details:    `{"amount":1850000,"reference_code":"TXN-SEED-9001"}`,
+	},
+	{
+		PublicID:   "99999999-9999-4999-8999-999999999004",
+		Action:     "commission.update",
+		EntityType: "category_commission_overrides",
+		EntityID:   "1",
+		Details:    `{"category_id":1,"commission_rate":12.0}`,
+	},
 }

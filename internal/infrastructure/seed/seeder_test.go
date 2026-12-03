@@ -43,7 +43,30 @@ func TestDefaultSeedDatasetMeetsRequirements(t *testing.T) {
 		if _, dup := storesBySlug[st.Slug]; dup {
 			t.Fatalf("duplicate store slug %q", st.Slug)
 		}
+		if st.LogoURL == "" || st.ImageURL == "" {
+			t.Fatalf("store %q must have both LogoURL and ImageURL", st.Slug)
+		}
 		storesBySlug[st.Slug] = st
+	}
+	if len(defaultOfferTemplates) < 5 {
+		t.Fatalf("expected at least 5 offer templates, got %d", len(defaultOfferTemplates))
+	}
+	for _, tpl := range defaultOfferTemplates {
+		if _, ok := storesBySlug[tpl.StoreSlug]; !ok {
+			t.Fatalf("offer template %q references unknown store %q", tpl.Title, tpl.StoreSlug)
+		}
+		if tpl.ImageURL == "" {
+			t.Fatalf("offer template %q must have ImageURL", tpl.Title)
+		}
+	}
+	if len(defaultCommissionOverrides) == 0 {
+		t.Fatal("expected seeded commission overrides")
+	}
+	if len(defaultSupportTickets) < 3 {
+		t.Fatalf("expected at least 3 support tickets, got %d", len(defaultSupportTickets))
+	}
+	if len(defaultAdminActivities) < 4 {
+		t.Fatalf("expected at least 4 admin activity entries, got %d", len(defaultAdminActivities))
 	}
 
 	offersByID := make(map[string]seedOffer, len(defaultOffers))
