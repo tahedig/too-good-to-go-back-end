@@ -173,6 +173,15 @@ func (r *AdminPanelRepository) ReviewSubscription(_ context.Context, id, status,
 			if r.subscriptions[i].Status != "pending_review" {
 				return nil, repository.ErrAdminPanelConflict
 			}
+			now := time.Now().UTC()
+			if status == "active" {
+				for j := range r.subscriptions {
+					if j != i && r.subscriptions[j].VendorName == r.subscriptions[i].VendorName && r.subscriptions[j].Status == "active" {
+						r.subscriptions[j].Status = "expired"
+					}
+				}
+				r.subscriptions[i].StartsAt = &now
+			}
 			r.subscriptions[i].Status, r.subscriptions[i].ReviewNote = status, &note
 			r.subscriptions[i].CreatedAt = r.subscriptions[i].CreatedAt.UTC()
 			r.addAuditLocked(audit)

@@ -134,8 +134,9 @@ FROM orders`).Scan(
 FROM orders o
 JOIN stores s ON s.id = o.store_id
 JOIN users u ON u.id = o.user_id
-WHERE ($1 = '' OR o.status::text = $1)
-  AND ($1 = '' OR $1 = 'active' AND o.status IN ('pending_payment','paid','ready') OR o.status::text=$1)
+WHERE ($1 = '' OR
+       ($1 = 'active' AND o.status IN ('pending_payment','paid','ready')) OR
+       ($1 <> 'active' AND o.status::text = $1))
   AND ($2 = '' OR s.name ILIKE '%' || $2 || '%' ESCAPE E'\\'
        OR COALESCE(u.full_name, '') ILIKE '%' || $2 || '%' ESCAPE E'\\'
        OR COALESCE(u.phone, '') ILIKE '%' || $2 || '%' ESCAPE E'\\'
@@ -157,8 +158,9 @@ FROM orders o
 JOIN stores s ON s.id = o.store_id
 JOIN users u ON u.id = o.user_id
 LEFT JOIN order_items oi ON oi.order_id = o.id
-WHERE ($1 = '' OR o.status::text = $1)
-  AND ($1 = '' OR $1 = 'active' AND o.status IN ('pending_payment','paid','ready') OR o.status::text=$1)
+WHERE ($1 = '' OR
+       ($1 = 'active' AND o.status IN ('pending_payment','paid','ready')) OR
+       ($1 <> 'active' AND o.status::text = $1))
   AND ($2 = '' OR s.name ILIKE '%' || $2 || '%' ESCAPE E'\\'
        OR COALESCE(u.full_name, '') ILIKE '%' || $2 || '%' ESCAPE E'\\'
        OR COALESCE(u.phone, '') ILIKE '%' || $2 || '%' ESCAPE E'\\'

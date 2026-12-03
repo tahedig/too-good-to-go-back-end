@@ -205,19 +205,61 @@ func (r *adminPanelRepository) ReviewSubscription(ctx context.Context, id, statu
 	if err != nil {
 		return nil, err
 	}
-	var internalID int64
+	var internalID, vendorID int64
 	var currentStatus string
-	if err := tx.QueryRow(ctx, `SELECT id,status::text FROM vendor_subscriptions WHERE public_id=$1::uuid FOR UPDATE`, id).Scan(&internalID, &currentStatus); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT id,vendor_id,status::text FROM vendor_subscriptions WHERE public_id=$1::uuid`, id).Scan(&internalID, &vendorID, &currentStatus); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, repository.ErrAdminPanelNotFound
 		}
 		return nil, err
 	}
+	var activeID int64
+	err = tx.QueryRow(ctx, `SELECT id FROM vendor_subscriptions WHERE vendor_id=$1 AND status='active'`, vendorID).Scan(&activeID)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return nil, err
+	}
+	rows, err := tx.Query(ctx, `
+SELECT id,status::text
+FROM vendor_subscriptions
+WHERE vendor_id=$1
+ORDER BY id
+FOR UPDATE`, vendorID)
+	if err != nil {
+		return nil, err
+	}
+	foundRequested := false
+	for rows.Next() {
+		var lockedID int64
+		var lockedStatus string
+		if err := rows.Scan(&lockedID, &lockedStatus); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		if lockedID == internalID {
+			foundRequested = true
+			currentStatus = lockedStatus
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if !foundRequested {
+		return nil, repository.ErrAdminPanelNotFound
+	}
 	if currentStatus != "pending_review" {
 		return nil, repository.ErrAdminPanelConflict
 	}
 	if status == "active" {
-		if _, err := tx.Exec(ctx, `UPDATE vendor_subscriptions SET status='expired' WHERE vendor_id=(SELECT vendor_id FROM vendor_subscriptions WHERE id=$1) AND status='active'`, internalID); err != nil {
+		var currentActiveID int64
+		err := tx.QueryRow(ctx, `SELECT id FROM vendor_subscriptions WHERE vendor_id=$1 AND status='active'`, vendorID).Scan(&currentActiveID)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return nil, err
+		}
+		if currentActiveID != 0 && currentActiveID != activeID {
+			return nil, repository.ErrAdminPanelConflict
+		}
+		if _, err := tx.Exec(ctx, `UPDATE vendor_subscriptions SET status='expired' WHERE vendor_id=$1 AND status='active'`, vendorID); err != nil {
 			return nil, err
 		}
 	}
@@ -226,6 +268,10 @@ UPDATE vendor_subscriptions SET status=$2::subscription_status, reviewed_by=$3, 
        review_note=NULLIF($4,''), starts_at=CASE WHEN $2='active' THEN now() ELSE starts_at END,
        ends_at=CASE WHEN $2='active' THEN now() + make_interval(days => (SELECT duration_days FROM subscription_plans WHERE id=plan_id)) ELSE ends_at END
 WHERE id=$1`, internalID, status, adminID, note); err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			return nil, repository.ErrAdminPanelConflict
+		}
 		return nil, err
 	}
 	if err := insertAdminAudit(ctx, tx, adminID, audit); err != nil {
@@ -306,13 +352,14 @@ func (r *adminPanelRepository) GetFinanceReport(ctx context.Context, period stri
 SELECT COALESCE(sum(total_amount),0), COALESCE(sum(commission_amount),0)
 FROM orders
 WHERE status IN ('paid','ready','completed','no_show')
-  AND created_at >= ((now() AT TIME ZONE 'Asia/Tehran')::date - $1::int)::timestamp AT TIME ZONE 'Asia/Tehran'`,
+  AND created_at >= ((now() AT TIME ZONE 'Asia/Tehran')::date - ($1::int - 1))::timestamp AT TIME ZONE 'Asia/Tehran'
+  AND created_at < ((now() AT TIME ZONE 'Asia/Tehran')::date + 1)::timestamp AT TIME ZONE 'Asia/Tehran'`,
 		days).Scan(&report.GrossSales, &report.PlatformCommission)
 	if err != nil {
 		return nil, err
 	}
 	if err := r.pool.QueryRow(ctx, `
-SELECT COALESCE(sum(amount),0) FROM refunds r JOIN payments p ON p.id=r.payment_id
+SELECT COALESCE(sum(r.amount),0) FROM refunds r JOIN payments p ON p.id=r.payment_id
 WHERE r.status='succeeded'
 AND r.created_at >= (((now() AT TIME ZONE 'Asia/Tehran')::date - ($1::int - 1))::timestamp AT TIME ZONE 'Asia/Tehran')
 AND r.created_at < ((now() AT TIME ZONE 'Asia/Tehran')::date + 1)::timestamp AT TIME ZONE 'Asia/Tehran'`, days).Scan(&report.Refunds); err != nil {
@@ -339,7 +386,8 @@ SELECT d.day::text,
        COALESCE(sum(o.commission_amount) FILTER (WHERE o.status IN ('paid','ready','completed','no_show')),0)::bigint
 FROM days d
 LEFT JOIN orders o ON (o.created_at AT TIME ZONE 'Asia/Tehran')::date=d.day
-GROUP BY d.day ORDER BY d.day`, days-1)
+  AND o.status IN ('paid','ready','completed','no_show')
+GROUP BY d.day ORDER BY d.day`, days)
 	if err != nil {
 		return nil, err
 	}
