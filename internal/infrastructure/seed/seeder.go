@@ -22,11 +22,14 @@ type Summary struct {
 	CustomerUsers       int
 	Stores              int
 	Offers              int
+	OfferTemplates      int
 	Orders              int
+	Refunds             int
 	VendorSubscriptions int
 	PayoutRequests      int
 	StoreRequests       int
 	FavoriteOffers      int
+	CommissionOverrides int
 	SupportTickets      int
 	ActivityEntries     int
 }
@@ -71,7 +74,7 @@ func Run(ctx context.Context, pool *pgxpool.Pool, cfg Config) (*Summary, error) 
 	summary := &Summary{}
 
 	err = pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
-		adminID, err := upsertUserWithRole(ctx, tx, adminPhone, "ادمین دمو", "admin")
+		adminID, err := upsertUserWithRole(ctx, tx, adminPhone, "ادمین دمو", "https://picsum.photos/seed/tgtg-user-admin/256/256", "admin")
 		if err != nil {
 			return fmt.Errorf("seed admin: %w", err)
 		}
@@ -81,12 +84,14 @@ func Run(ctx context.Context, pool *pgxpool.Pool, cfg Config) (*Summary, error) 
 		vendorUserIDs := make([]int64, len(vendorPhones))
 		vendorNames := []string{"فروشنده اول دمو (علی رضایی)", "فروشنده دوم دمو (مریم کریمی)"}
 		businessNames := []string{"گروه غذایی ولیعصر", "هلدینگ کافه و سلامت رشد"}
+		vendorRates := []float64{12.00, 14.50}
 		for i, phone := range vendorPhones {
 			name := fmt.Sprintf("فروشنده دمو %d", i+1)
 			if i < len(vendorNames) {
 				name = vendorNames[i]
 			}
-			uid, err := upsertUserWithRole(ctx, tx, phone, name, "vendor_owner")
+			avatar := fmt.Sprintf("https://picsum.photos/seed/tgtg-user-vendor-%d/256/256", i+1)
+			uid, err := upsertUserWithRole(ctx, tx, phone, name, avatar, "vendor_owner")
 			if err != nil {
 				return fmt.Errorf("seed vendor user %d: %w", i, err)
 			}
@@ -94,7 +99,11 @@ func Run(ctx context.Context, pool *pgxpool.Pool, cfg Config) (*Summary, error) 
 			if i < len(businessNames) {
 				biz = businessNames[i]
 			}
-			vid, err := ensureVendor(ctx, tx, uid, biz, phone)
+			rate := 15.00
+			if i < len(vendorRates) {
+				rate = vendorRates[i]
+			}
+			vid, err := ensureVendor(ctx, tx, uid, biz, phone, rate)
 			if err != nil {
 				return fmt.Errorf("seed vendor %d: %w", i, err)
 			}
@@ -110,7 +119,8 @@ func Run(ctx context.Context, pool *pgxpool.Pool, cfg Config) (*Summary, error) 
 			if i < len(customerNames) {
 				name = customerNames[i]
 			}
-			uid, err := upsertUserWithRole(ctx, tx, phone, name, "customer")
+			avatar := fmt.Sprintf("https://picsum.photos/seed/tgtg-user-customer-%d/256/256", i+1)
+			uid, err := upsertUserWithRole(ctx, tx, phone, name, avatar, "customer")
 			if err != nil {
 				return fmt.Errorf("seed customer user %d: %w", i, err)
 			}
@@ -159,14 +169,29 @@ func Run(ctx context.Context, pool *pgxpool.Pool, cfg Config) (*Summary, error) 
 		}
 		summary.Offers = len(offerMetas)
 
+		for _, tpl := range defaultOfferTemplates {
+			sid, ok := storeIDs[tpl.StoreSlug]
+			if !ok {
+				return fmt.Errorf("unknown store slug %q for offer template", tpl.StoreSlug)
+			}
+			if err := ensureOfferTemplate(ctx, tx, tpl, sid); err != nil {
+				return fmt.Errorf("seed offer template %q: %w", tpl.Title, err)
+			}
+		}
+		summary.OfferTemplates = len(defaultOfferTemplates)
+
 		for _, ord := range defaultOrders {
 			cid := customerIDs[ord.CustomerIndex%len(customerIDs)]
 			om, ok := offerMetas[ord.OfferPublicID]
 			if !ok {
 				return fmt.Errorf("unknown offer %q for order %s", ord.OfferPublicID, ord.PublicID)
 			}
-			if err := ensureOrder(ctx, tx, ord, cid, om.storeID, om.id, om.title, om.originalPrice, om.discountPrice, adminID, now); err != nil {
+			refunded, err := ensureOrder(ctx, tx, ord, cid, om.storeID, om.id, om.title, om.originalPrice, om.discountPrice, adminID, now)
+			if err != nil {
 				return fmt.Errorf("seed order %s: %w", ord.PublicID, err)
+			}
+			if refunded {
+				summary.Refunds++
 			}
 		}
 		summary.Orders = len(defaultOrders)
@@ -211,36 +236,29 @@ func Run(ctx context.Context, pool *pgxpool.Pool, cfg Config) (*Summary, error) 
 		}
 		summary.FavoriteOffers = len(defaultFavoriteOffers)
 
-		if _, err := tx.Exec(ctx, `
-INSERT INTO support_tickets (public_id, user_id, subject, body, status)
-VALUES ('33333333-3333-4333-8333-333333333001',
-        $1, 'پیگیری زمان تحویل', 'لطفاً دربارهٔ زمان تحویل بستهٔ سورپرایز راهنمایی کنید.', 'open')
-ON CONFLICT (public_id) DO UPDATE SET subject=EXCLUDED.subject, body=EXCLUDED.body`, customerIDs[0]); err != nil {
-			return fmt.Errorf("seed support ticket: %w", err)
+		if cfg.SeedCategoryOverrides {
+			for _, co := range defaultCommissionOverrides {
+				if err := ensureCommissionOverride(ctx, tx, co, adminID); err != nil {
+					return fmt.Errorf("seed commission override %d: %w", co.CategoryID, err)
+				}
+			}
+			summary.CommissionOverrides = len(defaultCommissionOverrides)
 		}
-		if _, err := tx.Exec(ctx, `
-DELETE FROM support_ticket_messages m
-USING support_tickets t
-WHERE m.ticket_id=t.id AND t.public_id='33333333-3333-4333-8333-333333333001'
-  AND m.author_user_id=$1`, customerIDs[0]); err != nil {
-			return fmt.Errorf("clear seeded support ticket message: %w", err)
-		}
-		if _, err := tx.Exec(ctx, `
-INSERT INTO support_ticket_messages (ticket_id, author_user_id, author_type, body)
-SELECT t.id, $1, 'customer', 'لطفاً دربارهٔ زمان تحویل بستهٔ سورپرایز راهنمایی کنید.'
-FROM support_tickets t WHERE t.public_id='33333333-3333-4333-8333-333333333001'`, customerIDs[0]); err != nil {
-			return fmt.Errorf("seed support ticket message: %w", err)
-		}
-		summary.SupportTickets = 1
 
-		if _, err := tx.Exec(ctx, `
-INSERT INTO admin_activity_log (public_id, admin_user_id, action, entity_type, entity_id, details)
-VALUES ('44444444-4444-4444-8444-444444444001', $1, 'seed.initialize', 'platform', 'demo',
-        '{"source":"docker-seed"}'::jsonb)
-ON CONFLICT (public_id) DO UPDATE SET details=EXCLUDED.details`, adminID); err != nil {
-			return fmt.Errorf("seed admin activity: %w", err)
+		for _, tk := range defaultSupportTickets {
+			cid := customerIDs[tk.CustomerIndex%len(customerIDs)]
+			if err := ensureSupportTicket(ctx, tx, tk, cid, adminID); err != nil {
+				return fmt.Errorf("seed support ticket %s: %w", tk.PublicID, err)
+			}
 		}
-		summary.ActivityEntries = 1
+		summary.SupportTickets = len(defaultSupportTickets)
+
+		for _, act := range defaultAdminActivities {
+			if err := ensureAdminActivity(ctx, tx, act, adminID); err != nil {
+				return fmt.Errorf("seed admin activity %s: %w", act.PublicID, err)
+			}
+		}
+		summary.ActivityEntries = len(defaultAdminActivities)
 
 		return nil
 	})
@@ -250,15 +268,16 @@ ON CONFLICT (public_id) DO UPDATE SET details=EXCLUDED.details`, adminID); err !
 	return summary, nil
 }
 
-func upsertUserWithRole(ctx context.Context, tx pgx.Tx, phone, fullName, roleCode string) (int64, error) {
+func upsertUserWithRole(ctx context.Context, tx pgx.Tx, phone, fullName, avatarURL, roleCode string) (int64, error) {
 	var userID int64
 	err := tx.QueryRow(ctx, `
-		INSERT INTO users (phone, full_name, status, last_login_at)
-		VALUES ($1, $2, 'active', now())
+		INSERT INTO users (phone, full_name, avatar_url, status, last_login_at)
+		VALUES ($1, $2, $3, 'active', now())
 		ON CONFLICT (phone) DO UPDATE
-			SET full_name = COALESCE(NULLIF(users.full_name, ''), EXCLUDED.full_name)
+			SET full_name = COALESCE(NULLIF(users.full_name, ''), EXCLUDED.full_name),
+			    avatar_url = COALESCE(NULLIF(users.avatar_url, ''), EXCLUDED.avatar_url)
 		RETURNING id`,
-		phone, fullName,
+		phone, fullName, avatarURL,
 	).Scan(&userID)
 	if err != nil {
 		return 0, err
@@ -275,13 +294,19 @@ func upsertUserWithRole(ctx context.Context, tx pgx.Tx, phone, fullName, roleCod
 	return userID, nil
 }
 
-func ensureVendor(ctx context.Context, tx pgx.Tx, ownerUserID int64, businessName, contactPhone string) (int64, error) {
+func ensureVendor(ctx context.Context, tx pgx.Tx, ownerUserID int64, businessName, contactPhone string, commissionRate float64) (int64, error) {
 	var vendorID int64
 	err := tx.QueryRow(ctx, `
 		SELECT id FROM vendors WHERE owner_user_id = $1 AND business_name = $2 LIMIT 1`,
 		ownerUserID, businessName,
 	).Scan(&vendorID)
 	if err == nil {
+		if _, err := tx.Exec(ctx, `
+			UPDATE vendors SET commission_rate = COALESCE(commission_rate, $2) WHERE id = $1`,
+			vendorID, commissionRate,
+		); err != nil {
+			return 0, err
+		}
 		return vendorID, nil
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
@@ -289,10 +314,10 @@ func ensureVendor(ctx context.Context, tx pgx.Tx, ownerUserID int64, businessNam
 	}
 
 	err = tx.QueryRow(ctx, `
-		INSERT INTO vendors (owner_user_id, business_name, contact_phone)
-		VALUES ($1, $2, $3)
+		INSERT INTO vendors (owner_user_id, business_name, contact_phone, commission_rate)
+		VALUES ($1, $2, $3, $4)
 		RETURNING id`,
-		ownerUserID, businessName, contactPhone,
+		ownerUserID, businessName, contactPhone, commissionRate,
 	).Scan(&vendorID)
 	return vendorID, err
 }
@@ -333,22 +358,28 @@ func upsertStore(ctx context.Context, tx pgx.Tx, st seedStore, vendorID, adminID
 		INSERT INTO stores (
 			public_id, vendor_id, category_id, owner_name, name, slug, biography,
 			phone, city, district, address_line, pickup_instructions, location,
-			cover_image_url, status, approved_by, approved_at, accepts_orders,
+			logo_url, cover_image_url, status, approved_by, approved_at, accepts_orders,
 			rating_avg, rating_count, meals_saved
 		) VALUES (
 			$1::uuid, $2, $3, $4, $5, $6, $7,
 			$8, $9, $10, $11, $12, ST_SetSRID(ST_MakePoint($13, $14), 4326)::geography,
-			$15, $16::store_status, $17, $18, $19,
-			$20, $21, $22
+			$15, $16, $17::store_status, $18, $19, $20,
+			$21, $22, $23
 		)
 		ON CONFLICT (slug) DO UPDATE SET
 			name = EXCLUDED.name,
 			biography = EXCLUDED.biography,
-			pickup_instructions = EXCLUDED.pickup_instructions
+			pickup_instructions = EXCLUDED.pickup_instructions,
+			logo_url = COALESCE(NULLIF(stores.logo_url, ''), EXCLUDED.logo_url),
+			cover_image_url = CASE
+				WHEN stores.cover_image_url IS NULL OR stores.cover_image_url = '' OR stores.cover_image_url LIKE 'https://cdn.example.local/%'
+				THEN EXCLUDED.cover_image_url
+				ELSE stores.cover_image_url
+			END
 		RETURNING id`,
 		st.PublicID, vendorID, st.CategoryID, st.OwnerName, st.Name, st.Slug, st.Biography,
 		st.Phone, st.City, st.District, st.AddressLine, st.PickupInstructions, st.Lng, st.Lat,
-		st.ImageURL, string(st.Status), approvedBy, approvedAt, st.AcceptsOrders,
+		st.LogoURL, st.ImageURL, string(st.Status), approvedBy, approvedAt, st.AcceptsOrders,
 		st.RatingAvg, st.RatingCount, st.MealsSaved,
 	).Scan(&storeID)
 	if err != nil {
@@ -370,10 +401,26 @@ func upsertStore(ctx context.Context, tx pgx.Tx, st seedStore, vendorID, adminID
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO store_images (public_id, store_id, image_url, is_primary, sort_order)
 		VALUES ($1::uuid, $2, $3, true, 0)
-		ON CONFLICT (public_id) DO NOTHING`,
+		ON CONFLICT (public_id) DO UPDATE SET
+			image_url = CASE
+				WHEN store_images.image_url LIKE 'https://cdn.example.local/%' THEN EXCLUDED.image_url
+				ELSE store_images.image_url
+			END`,
 		imgPublicID, storeID, st.ImageURL,
 	); err != nil {
 		return 0, err
+	}
+	if st.Status == enum.StoreStatusApproved {
+		img2PublicID := fmt.Sprintf("44444444-4444-4444-8444-444444445%03d", idx+1)
+		img2URL := fmt.Sprintf("https://picsum.photos/seed/tgtg-store-%s-2/800/500", st.Slug)
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO store_images (public_id, store_id, image_url, is_primary, sort_order)
+			VALUES ($1::uuid, $2, $3, false, 1)
+			ON CONFLICT (public_id) DO NOTHING`,
+			img2PublicID, storeID, img2URL,
+		); err != nil {
+			return 0, err
+		}
 	}
 
 	if st.Status == enum.StoreStatusApproved {
@@ -405,25 +452,35 @@ func upsertOffer(ctx context.Context, tx pgx.Tx, off seedOffer, storeID int64, n
 		publishedAt = &t
 	}
 
+	imageURL := off.ImageURL
+	if imageURL == "" {
+		suffix := off.PublicID
+		if len(suffix) > 4 {
+			suffix = suffix[len(suffix)-4:]
+		}
+		imageURL = fmt.Sprintf("https://picsum.photos/seed/tgtg-offer-%s/600/400", suffix)
+	}
+
 	var offerID int64
 	err := tx.QueryRow(ctx, `
 		INSERT INTO offers (
-			public_id, store_id, offer_type, title, description, category_id,
+			public_id, store_id, offer_type, title, description, image_url, category_id,
 			original_price, discount_price, quantity_total, quantity_available, max_per_user,
 			pickup_start, pickup_end, cancellation_deadline,
 			allergens, allergens_declared, status, published_at
 		) VALUES (
-			$1::uuid, $2, $3::offer_type, $4, $5, $6,
-			$7, $8, $9, $10, $11,
-			$12, $13, $14,
-			$15::allergen_type[], $16, $17::offer_status, $18
+			$1::uuid, $2, $3::offer_type, $4, $5, $6, $7,
+			$8, $9, $10, $11, $12,
+			$13, $14, $15,
+			$16::allergen_type[], $17, $18::offer_status, $19
 		)
 		ON CONFLICT (public_id) DO UPDATE SET
+			image_url = COALESCE(NULLIF(offers.image_url, ''), EXCLUDED.image_url),
 			pickup_start = EXCLUDED.pickup_start,
 			pickup_end = EXCLUDED.pickup_end,
 			cancellation_deadline = EXCLUDED.cancellation_deadline
 		RETURNING id`,
-		off.PublicID, storeID, off.OfferType, off.Title, off.Description, off.CategoryID,
+		off.PublicID, storeID, off.OfferType, off.Title, off.Description, imageURL, off.CategoryID,
 		off.OriginalPrice, off.DiscountPrice, off.QuantityTotal, off.QuantityAvailable, off.MaxPerUser,
 		pickupStart, pickupEnd, cancelDeadline,
 		off.Allergens, off.AllergensDeclared, off.Status, publishedAt,
@@ -455,14 +512,17 @@ func ensureOrder(
 	unitOriginalPrice, unitPrice int64,
 	adminID int64,
 	now time.Time,
-) error {
+) (bool, error) {
 	var existingID int64
 	err := tx.QueryRow(ctx, `SELECT id FROM orders WHERE public_id = $1::uuid`, ord.PublicID).Scan(&existingID)
 	if err == nil {
-		return nil
+		if ord.Status == enum.OrderStatusCancelled && ord.WithPayment {
+			return ensureOrderRefund(ctx, tx, existingID, customerID, ord, now)
+		}
+		return false, nil
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
-		return err
+		return false, err
 	}
 
 	itemsTotal := unitPrice * int64(ord.Quantity)
@@ -534,7 +594,7 @@ func ensureOrder(
 		createdAt,
 	).Scan(&orderID)
 	if err != nil {
-		return err
+		return false, err
 	}
 
 	if _, err := tx.Exec(ctx, `
@@ -544,7 +604,7 @@ func ensureOrder(
 		ON CONFLICT (order_id, offer_id) DO NOTHING`,
 		orderID, storeID, offerID, offerTitle, ord.Quantity, unitOriginalPrice, unitPrice,
 	); err != nil {
-		return err
+		return false, err
 	}
 
 	if _, err := tx.Exec(ctx, `
@@ -552,9 +612,10 @@ func ensureOrder(
 		VALUES ($1, NULL, $2::order_status, $3, $4, $5)`,
 		orderID, string(ord.Status), customerID, cancelReason, createdAt,
 	); err != nil {
-		return err
+		return false, err
 	}
 
+	refunded := false
 	if ord.WithPayment && itemsTotal > 0 {
 		authority := "seed-auth-" + ord.IdempotencyKey
 		providerRef := "seed-ref-" + ord.PickupCode
@@ -564,11 +625,70 @@ func ensureOrder(
 			ON CONFLICT (provider, authority) DO NOTHING`,
 			orderID, itemsTotal, authority, providerRef, paidAt,
 		); err != nil {
-			return err
+			return false, err
+		}
+
+		if ord.Status == enum.OrderStatusCancelled {
+			var err error
+			refunded, err = ensureOrderRefund(ctx, tx, orderID, customerID, ord, now)
+			if err != nil {
+				return false, err
+			}
 		}
 	}
 
-	return nil
+	return refunded, nil
+}
+
+func ensureOrderRefund(
+	ctx context.Context,
+	tx pgx.Tx,
+	orderID, customerID int64,
+	ord seedOrder,
+	now time.Time,
+) (bool, error) {
+	var paymentID int64
+	var amount int64
+	var paidAt *time.Time
+	err := tx.QueryRow(ctx, `
+		SELECT id, amount, paid_at
+		FROM payments
+		WHERE order_id = $1 AND status = 'succeeded'
+		ORDER BY id DESC
+		LIMIT 1`, orderID).Scan(&paymentID, &amount, &paidAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+
+	initiatedBy := ord.CancelledBy
+	if initiatedBy == "" {
+		initiatedBy = "customer"
+	}
+	reason := ord.CancelReason
+	if reason == "" {
+		reason = "لغو سفارش"
+	}
+	processedAt := now.Add(ord.CreatedOffset + 30*time.Minute)
+	if paidAt != nil {
+		processedAt = paidAt.Add(30 * time.Minute)
+	}
+	refundRef := "seed-refund-" + ord.PickupCode
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO refunds (
+			payment_id, order_id, amount, reason, initiated_by, status,
+			provider_ref, requested_by, processed_at
+		)
+		SELECT $1, $2, $3, $4, $5::actor_type, 'succeeded', $6, $7, $8
+		WHERE NOT EXISTS (SELECT 1 FROM refunds WHERE order_id = $2)`,
+		paymentID, orderID, amount, reason, initiatedBy,
+		refundRef, customerID, processedAt,
+	); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 func ensureVendorSubscription(
@@ -677,6 +797,85 @@ func ensureFavoriteOffer(ctx context.Context, tx pgx.Tx, userID, offerID int64) 
 		VALUES ($1, $2)
 		ON CONFLICT (user_id, offer_id) DO NOTHING`,
 		userID, offerID,
+	)
+	return err
+}
+
+func ensureOfferTemplate(ctx context.Context, tx pgx.Tx, tpl seedOfferTemplate, storeID int64) error {
+	_, err := tx.Exec(ctx, `
+		INSERT INTO offer_templates (
+			store_id, offer_type, title, description, allergens, image_url, category_id,
+			original_price, discount_price, quantity, pickup_start_time, pickup_end_time,
+			days_of_week, is_active
+		)
+		SELECT $1, $2::offer_type, $3, $4, $5::allergen_type[], $6, $7,
+		       $8, $9, $10, $11::time, $12::time, $13::smallint[], $14
+		WHERE NOT EXISTS (
+			SELECT 1 FROM offer_templates WHERE store_id = $1 AND title = $3
+		)`,
+		storeID, tpl.OfferType, tpl.Title, tpl.Description, tpl.Allergens, tpl.ImageURL, tpl.CategoryID,
+		tpl.OriginalPrice, tpl.DiscountPrice, tpl.Quantity, tpl.PickupStart, tpl.PickupEnd,
+		tpl.DaysOfWeek, tpl.IsActive,
+	)
+	return err
+}
+
+func ensureCommissionOverride(ctx context.Context, tx pgx.Tx, co seedCommissionOverride, adminID int64) error {
+	_, err := tx.Exec(ctx, `
+		INSERT INTO category_commission_overrides (category_id, commission_rate, updated_by)
+		VALUES ($1, $2, $3)
+		ON CONFLICT (category_id) DO NOTHING`,
+		co.CategoryID, co.CommissionRate, adminID,
+	)
+	return err
+}
+
+func ensureSupportTicket(ctx context.Context, tx pgx.Tx, tk seedSupportTicket, customerID, adminID int64) error {
+	var ticketID int64
+	err := tx.QueryRow(ctx, `
+		INSERT INTO support_tickets (public_id, user_id, subject, body, status, resolved_at)
+		VALUES ($1::uuid, $2, $3, $4, $5::ticket_status, CASE WHEN $5 = 'resolved' THEN now() ELSE NULL END)
+		ON CONFLICT (public_id) DO UPDATE SET
+			subject = EXCLUDED.subject,
+			body = EXCLUDED.body
+		RETURNING id`,
+		tk.PublicID, customerID, tk.Subject, tk.Body, tk.Status,
+	).Scan(&ticketID)
+	if err != nil {
+		return err
+	}
+
+	var msgCount int
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM support_ticket_messages WHERE ticket_id = $1`, ticketID).Scan(&msgCount); err != nil {
+		return err
+	}
+	if msgCount == 0 {
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO support_ticket_messages (ticket_id, author_user_id, author_type, body)
+			VALUES ($1, $2, 'customer', $3)`,
+			ticketID, customerID, tk.Body,
+		); err != nil {
+			return err
+		}
+		if tk.AdminReply != "" {
+			if _, err := tx.Exec(ctx, `
+				INSERT INTO support_ticket_messages (ticket_id, author_user_id, author_type, body)
+				VALUES ($1, $2, 'admin', $3)`,
+				ticketID, adminID, tk.AdminReply,
+			); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func ensureAdminActivity(ctx context.Context, tx pgx.Tx, act seedAdminActivity, adminID int64) error {
+	_, err := tx.Exec(ctx, `
+		INSERT INTO admin_activity_log (public_id, admin_user_id, action, entity_type, entity_id, details)
+		VALUES ($1::uuid, $2, $3, $4, $5, $6::jsonb)
+		ON CONFLICT (public_id) DO NOTHING`,
+		act.PublicID, adminID, act.Action, act.EntityType, act.EntityID, act.Details,
 	)
 	return err
 }
