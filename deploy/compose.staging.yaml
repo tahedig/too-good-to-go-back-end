@@ -1,6 +1,13 @@
 services:
   db:
-    image: postgis/postgis:16-3.4
+    image: too-good-to-go/postgres-pgvector:16
+    build:
+      context: .
+      dockerfile_inline: |
+        FROM pgvector/pgvector:pg16
+        RUN apt-get update \
+            && apt-get install -y --no-install-recommends postgresql-16-postgis-3 \
+            && rm -rf /var/lib/apt/lists/*
     container_name: staging-backend-db
     environment:
       POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER is required}
