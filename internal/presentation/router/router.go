@@ -41,6 +41,10 @@ type Handlers struct {
 	// AdminStore serves the admin panel's store details (/admin/stores).
 	AdminStore           handlerinterface.AdminStoreHandler
 	AdminStoreManagement handlerinterface.AdminStoreManagementHandler
+	// AdminGlobal serves platform-wide offers, orders, and customer lists.
+	AdminGlobal handlerinterface.AdminGlobalHandler
+	// AdminPanel serves finance, support, settings, and audit-log endpoints.
+	AdminPanel handlerinterface.AdminPanelHandler
 }
 
 func New(
@@ -95,7 +99,7 @@ func New(
 	auth.POST("/request", h.Auth.RequestOTP)
 	auth.POST("/verify", h.Auth.VerifyOTP)
 
-	if authMW == nil && (h.Protected != nil || h.Store != nil || h.StoreRequest != nil || h.Profile != nil || h.Order != nil || h.Reservation != nil || h.VendorApproval != nil || h.VendorDashboard != nil || h.AdminDashboard != nil || h.AdminStore != nil || h.AdminStoreManagement != nil) {
+	if authMW == nil && (h.Protected != nil || h.Store != nil || h.StoreRequest != nil || h.Profile != nil || h.Order != nil || h.Reservation != nil || h.VendorApproval != nil || h.VendorDashboard != nil || h.AdminDashboard != nil || h.AdminStore != nil || h.AdminStoreManagement != nil || h.AdminGlobal != nil || h.AdminPanel != nil) {
 		// Refuse to start rather than serve private routes unauthenticated.
 		return nil, errors.New("router: auth middleware is required for protected routes")
 	}
@@ -175,8 +179,38 @@ func New(
 	}
 
 	// Admin only: every /admin route needs a valid token with the admin role.
-	if h.VendorApproval != nil || h.AdminDashboard != nil || h.AdminStore != nil || h.AdminStoreManagement != nil {
+	if h.VendorApproval != nil || h.AdminDashboard != nil || h.AdminStore != nil || h.AdminStoreManagement != nil || h.AdminGlobal != nil || h.AdminPanel != nil {
 		admin := r.Group("/admin", authMW.Authenticate(), authMW.RequireRoles(enum.RoleAdmin))
+		if h.AdminGlobal != nil {
+			admin.GET("/offers", h.AdminGlobal.ListOffers)
+			admin.GET("/orders", h.AdminGlobal.ListOrders)
+			admin.GET("/orders/:id", h.AdminGlobal.GetOrder)
+			admin.GET("/customers", h.AdminGlobal.ListCustomers)
+			admin.GET("/customers/:id", h.AdminGlobal.GetCustomer)
+			admin.GET("/customers/:id/orders", h.AdminGlobal.ListCustomerOrders)
+		}
+		if h.AdminPanel != nil {
+			admin.GET("/finance/overview", h.AdminPanel.GetFinanceOverview)
+			admin.GET("/finance/reports", h.AdminPanel.GetFinanceReport)
+			admin.GET("/finance/plans", h.AdminPanel.ListPlans)
+			admin.POST("/finance/plans", h.AdminPanel.CreatePlan)
+			admin.PATCH("/finance/plans/:id", h.AdminPanel.UpdatePlan)
+			admin.GET("/finance/commission", h.AdminPanel.GetCommission)
+			admin.PATCH("/finance/commission", h.AdminPanel.SetCommission)
+			admin.GET("/finance/subscriptions", h.AdminPanel.ListSubscriptions)
+			admin.POST("/finance/subscriptions/:id/approve-upgrade", h.AdminPanel.ApproveSubscriptionUpgrade)
+			admin.GET("/finance/transactions", h.AdminPanel.ListTransactions)
+			admin.GET("/finance/settlements", h.AdminPanel.ListSettlements)
+			admin.POST("/finance/settlements/:id/approve", h.AdminPanel.ApproveSettlement)
+			admin.POST("/finance/settlements/:id/reject", h.AdminPanel.RejectSettlement)
+			admin.POST("/finance/settlements/:id/complete", h.AdminPanel.CompleteSettlement)
+			admin.GET("/support/tickets", h.AdminPanel.ListTickets)
+			admin.GET("/support/tickets/:id", h.AdminPanel.GetTicket)
+			admin.POST("/support/tickets/:id/reply", h.AdminPanel.UpdateTicket)
+			admin.GET("/settings", h.AdminPanel.ListSettings)
+			admin.PATCH("/settings", h.AdminPanel.UpdateSetting)
+			admin.GET("/activity", h.AdminPanel.ListActivity)
+		}
 		if h.VendorApproval != nil {
 			admin.GET("/vendors", h.VendorApproval.ListVendors)
 			admin.GET("/vendors/:id", h.VendorApproval.GetVendor)

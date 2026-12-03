@@ -128,6 +128,8 @@ type database struct {
 	adminDashboard  repository.AdminDashboardRepository
 	adminStores     repository.AdminStoreRepository
 	storeManagement repository.AdminStoreManagementRepository
+	adminGlobal     repository.AdminGlobalRepository
+	adminPanel      repository.AdminPanelRepository
 	stores          repository.StoreRepository
 	offers          repository.OfferRepository
 	storeRequests   repository.StoreRequestRepository
@@ -153,6 +155,8 @@ func provideDatabase(cfg *bootstrap.Config, log *slog.Logger) (*database, func()
 			vendorDashboard: memory.NewVendorDashboardRepository(),
 			adminDashboard:  memory.NewAdminDashboardRepository(),
 			adminStores:     memory.NewAdminStoreRepository(),
+			adminGlobal:     memory.NewAdminGlobalRepository(),
+			adminPanel:      memory.NewAdminPanelRepository(),
 		}, func() {}, nil
 	}
 
@@ -178,6 +182,8 @@ func provideDatabase(cfg *bootstrap.Config, log *slog.Logger) (*database, func()
 		adminDashboard:  postgres.NewAdminDashboardRepository(pool),
 		adminStores:     postgres.NewAdminStoreRepository(pool),
 		storeManagement: postgres.NewAdminStoreManagementRepository(pool),
+		adminGlobal:     postgres.NewAdminGlobalRepository(pool),
+		adminPanel:      postgres.NewAdminPanelRepository(pool),
 		stores:          postgres.NewStoreRepository(pool),
 		offers:          postgres.NewOfferRepository(pool),
 		storeRequests:   postgres.NewStoreRequestRepository(pool),
@@ -212,6 +218,14 @@ func provideAdminStoreRepository(db *database) repository.AdminStoreRepository {
 
 func provideAdminStoreManagementRepository(db *database) repository.AdminStoreManagementRepository {
 	return db.storeManagement
+}
+
+func provideAdminGlobalRepository(db *database) repository.AdminGlobalRepository {
+	return db.adminGlobal
+}
+
+func provideAdminPanelRepository(db *database) repository.AdminPanelRepository {
+	return db.adminPanel
 }
 
 func provideAdminStoreManagementService(repo repository.AdminStoreManagementRepository) serviceinterface.AdminStoreManagementService {
@@ -318,6 +332,8 @@ func provideHandlers(
 	adminDashboard handlerinterface.AdminDashboardHandler,
 	adminStore handlerinterface.AdminStoreHandler,
 	adminStoreManagement handlerinterface.AdminStoreManagementHandler,
+	adminGlobal handlerinterface.AdminGlobalHandler,
+	adminPanel handlerinterface.AdminPanelHandler,
 	store handlerinterface.StoreHandler,
 	storeRequest handlerinterface.StoreRequestHandler,
 	publicStore handlerinterface.PublicStoreHandler,
@@ -336,6 +352,8 @@ func provideHandlers(
 		AdminDashboard:       adminDashboard,
 		AdminStore:           adminStore,
 		AdminStoreManagement: adminStoreManagement,
+		AdminGlobal:          adminGlobal,
+		AdminPanel:           adminPanel,
 		Store:                store,
 		StoreRequest:         storeRequest,
 		PublicStore:          publicStore,
