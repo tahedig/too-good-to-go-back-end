@@ -56,3 +56,32 @@ func TestProfileServiceRejectsInvalidDisplayNames(t *testing.T) {
 		t.Fatalf("invalid update changed the profile: %+v, %v", user, err)
 	}
 }
+
+func TestProfileServiceUpdateLocation(t *testing.T) {
+	ctx := context.Background()
+	users := memory.NewUserRepository()
+	_, _ = users.FindOrCreateByPhone(ctx, &model.User{
+		ID: "customer-1", Phone: "+989123456789", Role: enum.RoleCustomer,
+	})
+	svc := NewProfileService(users)
+
+	lat, lng := 35.7219, 51.3347
+	got, err := svc.UpdateLocation(ctx, "customer-1", "  تهران، ولیعصر  ", &lat, &lng)
+	if err != nil {
+		t.Fatalf("UpdateLocation() err = %v", err)
+	}
+	if got.LocationName != "تهران، ولیعصر" || got.Latitude == nil || *got.Latitude != lat || got.Longitude == nil || *got.Longitude != lng {
+		t.Fatalf("UpdateLocation() = %+v", got)
+	}
+
+	if _, err := svc.UpdateLocation(ctx, "customer-1", "", &lat, &lng); err == nil {
+		t.Fatal("expected error for empty location_name")
+	}
+	if _, err := svc.UpdateLocation(ctx, "customer-1", "تهران", &lat, nil); err == nil {
+		t.Fatal("expected error for latitude without longitude")
+	}
+	badLat := 91.0
+	if _, err := svc.UpdateLocation(ctx, "customer-1", "تهران", &badLat, &lng); err == nil {
+		t.Fatal("expected error for out-of-range latitude")
+	}
+}

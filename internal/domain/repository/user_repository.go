@@ -20,4 +20,6 @@ type UserRepository interface {
 	FindByID(ctx context.Context, id string) (*model.User, error)
 	// UpdateFullName changes only the user's editable profile name.
 	UpdateFullName(ctx context.Context, id, fullName string) error
+	// UpdateLocation changes the user's preferred location name and optional coordinates.
+	UpdateLocation(ctx context.Context, id, locationName string, latitude, longitude *float64) error
 }

@@ -92,6 +92,10 @@ func (statusRepo) UpdateFullName(context.Context, string, string) error {
 	return repository.ErrUserNotFound
 }
 
+func (statusRepo) UpdateLocation(context.Context, string, string, *float64, *float64) error {
+	return repository.ErrUserNotFound
+}
+
 var _ repository.UserRepository = statusRepo{}
 
 func TestLoginRefusesInactiveAccounts(t *testing.T) {

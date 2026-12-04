@@ -59,6 +59,23 @@ func (r *UserRepository) UpdateFullName(_ context.Context, id, fullName string) 
 	return nil
 }
 
+func (r *UserRepository) UpdateLocation(_ context.Context, id, locationName string, latitude, longitude *float64) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	u, ok := r.byID[id]
+	if !ok {
+		return repository.ErrUserNotFound
+	}
+	u.LocationName = locationName
+	if latitude != nil && longitude != nil {
+		lat, lng := *latitude, *longitude
+		u.Latitude, u.Longitude = &lat, &lng
+	} else {
+		u.Latitude, u.Longitude = nil, nil
+	}
+	return nil
+}
+
 // SetAccess replaces a stored user's role and status, like an admin action
 // on the database would. It reports false when the user does not exist.
 func (r *UserRepository) SetAccess(id string, role enum.Role, status model.UserStatus) bool {
