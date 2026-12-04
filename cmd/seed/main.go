@@ -117,6 +117,7 @@ func buildSeedConfig(cfg *bootstrap.Config) (seed.Config, error) {
 		AdminPhone:     adminPhone,
 		VendorPhones:   vendorPhones,
 		CustomerPhones: customerPhones,
+		MediaBaseURL:   strings.TrimSpace(os.Getenv("SEED_MEDIA_BASE_URL")),
 	}, nil
 }
 

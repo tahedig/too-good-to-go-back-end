@@ -16,6 +16,7 @@ type Config struct {
 	VendorPhones          []string
 	CustomerPhones        []string
 	SeedCategoryOverrides bool
+	MediaBaseURL          string
 }
 
 type seedStore struct {
@@ -100,8 +101,8 @@ var defaultStores = []seedStore{
 		RatingAvg:          4.70,
 		RatingCount:        48,
 		MealsSaved:         135,
-		LogoURL:            "https://picsum.photos/seed/tgtg-logo-bakery-valiasr/256/256",
-		ImageURL:           "https://picsum.photos/seed/tgtg-store-bakery-valiasr/800/500",
+		LogoURL:            "/seed-media/store-bakery-valiasr-logo.svg",
+		ImageURL:           "/seed-media/store-bakery-valiasr-cover.svg",
 	},
 	{
 		PublicID:           "11111111-1111-4111-8111-111111111002",
@@ -123,8 +124,8 @@ var defaultStores = []seedStore{
 		RatingAvg:          4.50,
 		RatingCount:        32,
 		MealsSaved:         89,
-		LogoURL:            "https://picsum.photos/seed/tgtg-logo-pizza-araz/256/256",
-		ImageURL:           "https://picsum.photos/seed/tgtg-store-pizza-araz/800/500",
+		LogoURL:            "/seed-media/store-pizza-araz-logo.svg",
+		ImageURL:           "/seed-media/store-pizza-araz-cover.svg",
 	},
 	{
 		PublicID:           "11111111-1111-4111-8111-111111111003",
@@ -146,8 +147,8 @@ var defaultStores = []seedStore{
 		RatingAvg:          4.85,
 		RatingCount:        64,
 		MealsSaved:         210,
-		LogoURL:            "https://picsum.photos/seed/tgtg-logo-cafe-roshd/256/256",
-		ImageURL:           "https://picsum.photos/seed/tgtg-store-cafe-roshd/800/500",
+		LogoURL:            "/seed-media/store-cafe-roshd-logo.svg",
+		ImageURL:           "/seed-media/store-cafe-roshd-cover.svg",
 	},
 	{
 		PublicID:           "11111111-1111-4111-8111-111111111004",
@@ -169,8 +170,8 @@ var defaultStores = []seedStore{
 		RatingAvg:          4.35,
 		RatingCount:        21,
 		MealsSaved:         54,
-		LogoURL:            "https://picsum.photos/seed/tgtg-logo-supermarket-sabz/256/256",
-		ImageURL:           "https://picsum.photos/seed/tgtg-store-supermarket-sabz/800/500",
+		LogoURL:            "/seed-media/store-supermarket-sabz-logo.svg",
+		ImageURL:           "/seed-media/store-supermarket-sabz-cover.svg",
 	},
 	{
 		PublicID:           "11111111-1111-4111-8111-111111111005",
@@ -192,8 +193,8 @@ var defaultStores = []seedStore{
 		RatingAvg:          4.60,
 		RatingCount:        39,
 		MealsSaved:         112,
-		LogoURL:            "https://picsum.photos/seed/tgtg-logo-iranian-golestan/256/256",
-		ImageURL:           "https://picsum.photos/seed/tgtg-store-iranian-golestan/800/500",
+		LogoURL:            "/seed-media/store-iranian-golestan-logo.svg",
+		ImageURL:           "/seed-media/store-iranian-golestan-cover.svg",
 	},
 	{
 		PublicID:           "11111111-1111-4111-8111-111111111006",
@@ -215,8 +216,8 @@ var defaultStores = []seedStore{
 		RatingAvg:          0,
 		RatingCount:        0,
 		MealsSaved:         0,
-		LogoURL:            "https://picsum.photos/seed/tgtg-logo-salad-bahar/256/256",
-		ImageURL:           "https://picsum.photos/seed/tgtg-store-salad-bahar/800/500",
+		LogoURL:            "/seed-media/store-salad-bahar-logo.svg",
+		ImageURL:           "/seed-media/store-salad-bahar-cover.svg",
 	},
 }
 
@@ -847,7 +848,7 @@ var defaultOfferTemplates = []seedOfferTemplate{
 		Title:         "قالب روزانه بسته نان و شیرینی ولیعصر",
 		Description:   "قالب تکرارشونده روزانه شامل ترکیبی از نان تازه و شیرینی‌های عصرگاهی.",
 		Allergens:     []string{"gluten", "sesame"},
-		ImageURL:      "https://picsum.photos/seed/tgtg-tpl-001/600/400",
+		ImageURL:      "/seed-media/template-001.svg",
 		CategoryID:    1,
 		OriginalPrice: 180000,
 		DiscountPrice: 85000,
@@ -863,7 +864,7 @@ var defaultOfferTemplates = []seedOfferTemplate{
 		Title:         "قالب آخر شب پیتزا آراز",
 		Description:   "بسته سورپرایز پیتزا و پیش‌غذای گرم آماده تحویل در ساعت پایانی.",
 		Allergens:     []string{"gluten", "dairy"},
-		ImageURL:      "https://picsum.photos/seed/tgtg-tpl-002/600/400",
+		ImageURL:      "/seed-media/template-002.svg",
 		CategoryID:    7,
 		OriginalPrice: 320000,
 		DiscountPrice: 150000,
@@ -879,7 +880,7 @@ var defaultOfferTemplates = []seedOfferTemplate{
 		Title:         "قالب عصرانه کیک و کافه رشد",
 		Description:   "مجموعه روزانه کیک خانگی، مافین و اسنک سرد ویژه ساعات عصر.",
 		Allergens:     []string{"gluten", "dairy", "egg"},
-		ImageURL:      "https://picsum.photos/seed/tgtg-tpl-003/600/400",
+		ImageURL:      "/seed-media/template-003.svg",
 		CategoryID:    3,
 		OriginalPrice: 240000,
 		DiscountPrice: 115000,
@@ -895,7 +896,7 @@ var defaultOfferTemplates = []seedOfferTemplate{
 		Title:         "قالب سبد میوه و سبزیجات روز",
 		Description:   "سبد روزانه میوه و سبزیجات تازه بسته‌بندی‌شده با تخفیف ویژه.",
 		Allergens:     []string{},
-		ImageURL:      "https://picsum.photos/seed/tgtg-tpl-004/600/400",
+		ImageURL:      "/seed-media/template-004.svg",
 		CategoryID:    16,
 		OriginalPrice: 210000,
 		DiscountPrice: 95000,
@@ -911,7 +912,7 @@ var defaultOfferTemplates = []seedOfferTemplate{
 		Title:         "قالب غذای ایرانی پایان شیفت ناهار",
 		Description:   "بسته غذای گرم ایرانی شامل خورشت روز و برنج ایرانی برای تحویل عصر.",
 		Allergens:     []string{},
-		ImageURL:      "https://picsum.photos/seed/tgtg-tpl-005/600/400",
+		ImageURL:      "/seed-media/template-005.svg",
 		CategoryID:    5,
 		OriginalPrice: 350000,
 		DiscountPrice: 165000,

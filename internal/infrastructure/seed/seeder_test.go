@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"testing"
 	"time"
 
@@ -43,8 +44,9 @@ func TestDefaultSeedDatasetMeetsRequirements(t *testing.T) {
 		if _, dup := storesBySlug[st.Slug]; dup {
 			t.Fatalf("duplicate store slug %q", st.Slug)
 		}
-		if st.LogoURL == "" || st.ImageURL == "" {
-			t.Fatalf("store %q must have both LogoURL and ImageURL", st.Slug)
+		if !strings.HasPrefix(st.LogoURL, "/seed-media/") || !strings.HasSuffix(st.LogoURL, ".svg") ||
+			!strings.HasPrefix(st.ImageURL, "/seed-media/") || !strings.HasSuffix(st.ImageURL, ".svg") {
+			t.Fatalf("store %q must have local /seed-media/*.svg LogoURL and ImageURL", st.Slug)
 		}
 		storesBySlug[st.Slug] = st
 	}
@@ -55,8 +57,8 @@ func TestDefaultSeedDatasetMeetsRequirements(t *testing.T) {
 		if _, ok := storesBySlug[tpl.StoreSlug]; !ok {
 			t.Fatalf("offer template %q references unknown store %q", tpl.Title, tpl.StoreSlug)
 		}
-		if tpl.ImageURL == "" {
-			t.Fatalf("offer template %q must have ImageURL", tpl.Title)
+		if !strings.HasPrefix(tpl.ImageURL, "/seed-media/") || !strings.HasSuffix(tpl.ImageURL, ".svg") {
+			t.Fatalf("offer template %q must have local /seed-media/*.svg ImageURL", tpl.Title)
 		}
 	}
 	if len(defaultCommissionOverrides) == 0 {

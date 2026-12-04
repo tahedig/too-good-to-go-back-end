@@ -12,6 +12,7 @@ import (
 
 	"github.com/tahedig/too-good-to-go/backend/internal/bootstrap"
 	"github.com/tahedig/too-good-to-go/backend/internal/domain/enum"
+	"github.com/tahedig/too-good-to-go/backend/internal/infrastructure/seedmedia"
 	"github.com/tahedig/too-good-to-go/backend/pkg/validation"
 )
 
@@ -74,7 +75,11 @@ func Run(ctx context.Context, pool *pgxpool.Pool, cfg Config) (*Summary, error) 
 	summary := &Summary{}
 
 	err = pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
-		adminID, err := upsertUserWithRole(ctx, tx, adminPhone, "ادمین دمو", "https://picsum.photos/seed/tgtg-user-admin/256/256", "admin")
+		if err := ensureCategoryIcons(ctx, tx, cfg.MediaBaseURL); err != nil {
+			return fmt.Errorf("seed category icons: %w", err)
+		}
+
+		adminID, err := upsertUserWithRole(ctx, tx, adminPhone, "ادمین دمو", seedmedia.URL(cfg.MediaBaseURL, "user-admin.svg"), "admin")
 		if err != nil {
 			return fmt.Errorf("seed admin: %w", err)
 		}
@@ -90,7 +95,7 @@ func Run(ctx context.Context, pool *pgxpool.Pool, cfg Config) (*Summary, error) 
 			if i < len(vendorNames) {
 				name = vendorNames[i]
 			}
-			avatar := fmt.Sprintf("https://picsum.photos/seed/tgtg-user-vendor-%d/256/256", i+1)
+			avatar := seedmedia.URL(cfg.MediaBaseURL, fmt.Sprintf("user-vendor-%d.svg", i+1))
 			uid, err := upsertUserWithRole(ctx, tx, phone, name, avatar, "vendor_owner")
 			if err != nil {
 				return fmt.Errorf("seed vendor user %d: %w", i, err)
@@ -119,7 +124,7 @@ func Run(ctx context.Context, pool *pgxpool.Pool, cfg Config) (*Summary, error) 
 			if i < len(customerNames) {
 				name = customerNames[i]
 			}
-			avatar := fmt.Sprintf("https://picsum.photos/seed/tgtg-user-customer-%d/256/256", i+1)
+			avatar := seedmedia.URL(cfg.MediaBaseURL, fmt.Sprintf("user-customer-%d.svg", i+1))
 			uid, err := upsertUserWithRole(ctx, tx, phone, name, avatar, "customer")
 			if err != nil {
 				return fmt.Errorf("seed customer user %d: %w", i, err)
@@ -134,7 +139,7 @@ func Run(ctx context.Context, pool *pgxpool.Pool, cfg Config) (*Summary, error) 
 		storeIDs := make(map[string]int64, len(defaultStores))
 		for i, st := range defaultStores {
 			vid := vendorIDs[st.VendorIndex%len(vendorIDs)]
-			sid, err := upsertStore(ctx, tx, st, vid, adminID, now, i)
+			sid, err := upsertStore(ctx, tx, st, vid, adminID, now, i, cfg.MediaBaseURL)
 			if err != nil {
 				return fmt.Errorf("seed store %s: %w", st.Slug, err)
 			}
@@ -155,7 +160,7 @@ func Run(ctx context.Context, pool *pgxpool.Pool, cfg Config) (*Summary, error) 
 			if !ok {
 				return fmt.Errorf("unknown store slug %q for offer %s", off.StoreSlug, off.PublicID)
 			}
-			oid, err := upsertOffer(ctx, tx, off, sid, now)
+			oid, err := upsertOffer(ctx, tx, off, sid, now, cfg.MediaBaseURL)
 			if err != nil {
 				return fmt.Errorf("seed offer %s: %w", off.PublicID, err)
 			}
@@ -174,7 +179,7 @@ func Run(ctx context.Context, pool *pgxpool.Pool, cfg Config) (*Summary, error) 
 			if !ok {
 				return fmt.Errorf("unknown store slug %q for offer template", tpl.StoreSlug)
 			}
-			if err := ensureOfferTemplate(ctx, tx, tpl, sid); err != nil {
+			if err := ensureOfferTemplate(ctx, tx, tpl, sid, cfg.MediaBaseURL); err != nil {
 				return fmt.Errorf("seed offer template %q: %w", tpl.Title, err)
 			}
 		}
@@ -268,6 +273,17 @@ func Run(ctx context.Context, pool *pgxpool.Pool, cfg Config) (*Summary, error) 
 	return summary, nil
 }
 
+func ensureCategoryIcons(ctx context.Context, tx pgx.Tx, mediaBaseURL string) error {
+	prefix := strings.TrimRight(strings.TrimSpace(mediaBaseURL), "/") + seedmedia.URLPrefix
+	_, err := tx.Exec(ctx, `
+		UPDATE categories
+		SET icon = $1 || 'category-' || slug || '.svg'
+		WHERE icon IS NULL OR icon = '' OR icon LIKE 'https://cdn.example.local/%' OR icon LIKE 'https://picsum.photos/%' OR icon LIKE '%/seed-media/%'`,
+		prefix,
+	)
+	return err
+}
+
 func upsertUserWithRole(ctx context.Context, tx pgx.Tx, phone, fullName, avatarURL, roleCode string) (int64, error) {
 	var userID int64
 	err := tx.QueryRow(ctx, `
@@ -275,7 +291,11 @@ func upsertUserWithRole(ctx context.Context, tx pgx.Tx, phone, fullName, avatarU
 		VALUES ($1, $2, $3, 'active', now())
 		ON CONFLICT (phone) DO UPDATE
 			SET full_name = COALESCE(NULLIF(users.full_name, ''), EXCLUDED.full_name),
-			    avatar_url = COALESCE(NULLIF(users.avatar_url, ''), EXCLUDED.avatar_url)
+			    avatar_url = CASE
+					WHEN users.avatar_url IS NULL OR users.avatar_url = '' OR users.avatar_url LIKE 'https://cdn.example.local/%' OR users.avatar_url LIKE 'https://picsum.photos/%' OR users.avatar_url LIKE '%/seed-media/%'
+					THEN EXCLUDED.avatar_url
+					ELSE users.avatar_url
+				END
 		RETURNING id`,
 		phone, fullName, avatarURL,
 	).Scan(&userID)
@@ -344,7 +364,9 @@ func ensureCustomerAddress(ctx context.Context, tx pgx.Tx, userID int64, index i
 	return err
 }
 
-func upsertStore(ctx context.Context, tx pgx.Tx, st seedStore, vendorID, adminID int64, now time.Time, idx int) (int64, error) {
+func upsertStore(ctx context.Context, tx pgx.Tx, st seedStore, vendorID, adminID int64, now time.Time, idx int, mediaBaseURL string) (int64, error) {
+	logoURL := seedmedia.URL(mediaBaseURL, st.LogoURL)
+	coverURL := seedmedia.URL(mediaBaseURL, st.ImageURL)
 	var approvedBy *int64
 	var approvedAt *time.Time
 	if st.Status == enum.StoreStatusApproved {
@@ -370,16 +392,20 @@ func upsertStore(ctx context.Context, tx pgx.Tx, st seedStore, vendorID, adminID
 			name = EXCLUDED.name,
 			biography = EXCLUDED.biography,
 			pickup_instructions = EXCLUDED.pickup_instructions,
-			logo_url = COALESCE(NULLIF(stores.logo_url, ''), EXCLUDED.logo_url),
+			logo_url = CASE
+				WHEN stores.logo_url IS NULL OR stores.logo_url = '' OR stores.logo_url LIKE 'https://cdn.example.local/%' OR stores.logo_url LIKE 'https://picsum.photos/%' OR stores.logo_url LIKE '%/seed-media/%'
+				THEN EXCLUDED.logo_url
+				ELSE stores.logo_url
+			END,
 			cover_image_url = CASE
-				WHEN stores.cover_image_url IS NULL OR stores.cover_image_url = '' OR stores.cover_image_url LIKE 'https://cdn.example.local/%'
+				WHEN stores.cover_image_url IS NULL OR stores.cover_image_url = '' OR stores.cover_image_url LIKE 'https://cdn.example.local/%' OR stores.cover_image_url LIKE 'https://picsum.photos/%' OR stores.cover_image_url LIKE '%/seed-media/%'
 				THEN EXCLUDED.cover_image_url
 				ELSE stores.cover_image_url
 			END
 		RETURNING id`,
 		st.PublicID, vendorID, st.CategoryID, st.OwnerName, st.Name, st.Slug, st.Biography,
 		st.Phone, st.City, st.District, st.AddressLine, st.PickupInstructions, st.Lng, st.Lat,
-		st.LogoURL, st.ImageURL, string(st.Status), approvedBy, approvedAt, st.AcceptsOrders,
+		logoURL, coverURL, string(st.Status), approvedBy, approvedAt, st.AcceptsOrders,
 		st.RatingAvg, st.RatingCount, st.MealsSaved,
 	).Scan(&storeID)
 	if err != nil {
@@ -403,20 +429,24 @@ func upsertStore(ctx context.Context, tx pgx.Tx, st seedStore, vendorID, adminID
 		VALUES ($1::uuid, $2, $3, true, 0)
 		ON CONFLICT (public_id) DO UPDATE SET
 			image_url = CASE
-				WHEN store_images.image_url LIKE 'https://cdn.example.local/%' THEN EXCLUDED.image_url
+				WHEN store_images.image_url IS NULL OR store_images.image_url = '' OR store_images.image_url LIKE 'https://cdn.example.local/%' OR store_images.image_url LIKE 'https://picsum.photos/%' OR store_images.image_url LIKE '%/seed-media/%' THEN EXCLUDED.image_url
 				ELSE store_images.image_url
 			END`,
-		imgPublicID, storeID, st.ImageURL,
+		imgPublicID, storeID, coverURL,
 	); err != nil {
 		return 0, err
 	}
 	if st.Status == enum.StoreStatusApproved {
 		img2PublicID := fmt.Sprintf("44444444-4444-4444-8444-444444445%03d", idx+1)
-		img2URL := fmt.Sprintf("https://picsum.photos/seed/tgtg-store-%s-2/800/500", st.Slug)
+		img2URL := seedmedia.URL(mediaBaseURL, fmt.Sprintf("store-%s-gallery-2.svg", strings.TrimPrefix(st.Slug, "seed-")))
 		if _, err := tx.Exec(ctx, `
 			INSERT INTO store_images (public_id, store_id, image_url, is_primary, sort_order)
 			VALUES ($1::uuid, $2, $3, false, 1)
-			ON CONFLICT (public_id) DO NOTHING`,
+			ON CONFLICT (public_id) DO UPDATE SET
+				image_url = CASE
+					WHEN store_images.image_url IS NULL OR store_images.image_url = '' OR store_images.image_url LIKE 'https://cdn.example.local/%' OR store_images.image_url LIKE 'https://picsum.photos/%' OR store_images.image_url LIKE '%/seed-media/%' THEN EXCLUDED.image_url
+					ELSE store_images.image_url
+				END`,
 			img2PublicID, storeID, img2URL,
 		); err != nil {
 			return 0, err
@@ -442,7 +472,7 @@ func upsertStore(ctx context.Context, tx pgx.Tx, st seedStore, vendorID, adminID
 	return storeID, nil
 }
 
-func upsertOffer(ctx context.Context, tx pgx.Tx, off seedOffer, storeID int64, now time.Time) (int64, error) {
+func upsertOffer(ctx context.Context, tx pgx.Tx, off seedOffer, storeID int64, now time.Time, mediaBaseURL string) (int64, error) {
 	pickupStart := now.Add(off.PickupStartOffset)
 	pickupEnd := now.Add(off.PickupEndOffset)
 	cancelDeadline := pickupStart.Add(-1 * time.Hour)
@@ -458,7 +488,10 @@ func upsertOffer(ctx context.Context, tx pgx.Tx, off seedOffer, storeID int64, n
 		if len(suffix) > 4 {
 			suffix = suffix[len(suffix)-4:]
 		}
-		imageURL = fmt.Sprintf("https://picsum.photos/seed/tgtg-offer-%s/600/400", suffix)
+		storePart := strings.TrimPrefix(off.StoreSlug, "seed-")
+		imageURL = seedmedia.URL(mediaBaseURL, fmt.Sprintf("offer-%s-%s.svg", storePart, suffix))
+	} else {
+		imageURL = seedmedia.URL(mediaBaseURL, imageURL)
 	}
 
 	var offerID int64
@@ -475,7 +508,11 @@ func upsertOffer(ctx context.Context, tx pgx.Tx, off seedOffer, storeID int64, n
 			$16::allergen_type[], $17, $18::offer_status, $19
 		)
 		ON CONFLICT (public_id) DO UPDATE SET
-			image_url = COALESCE(NULLIF(offers.image_url, ''), EXCLUDED.image_url),
+			image_url = CASE
+				WHEN offers.image_url IS NULL OR offers.image_url = '' OR offers.image_url LIKE 'https://cdn.example.local/%' OR offers.image_url LIKE 'https://picsum.photos/%' OR offers.image_url LIKE '%/seed-media/%'
+				THEN EXCLUDED.image_url
+				ELSE offers.image_url
+			END,
 			pickup_start = EXCLUDED.pickup_start,
 			pickup_end = EXCLUDED.pickup_end,
 			cancellation_deadline = EXCLUDED.cancellation_deadline
@@ -801,7 +838,17 @@ func ensureFavoriteOffer(ctx context.Context, tx pgx.Tx, userID, offerID int64) 
 	return err
 }
 
-func ensureOfferTemplate(ctx context.Context, tx pgx.Tx, tpl seedOfferTemplate, storeID int64) error {
+func ensureOfferTemplate(ctx context.Context, tx pgx.Tx, tpl seedOfferTemplate, storeID int64, mediaBaseURL string) error {
+	imgURL := seedmedia.URL(mediaBaseURL, tpl.ImageURL)
+	if _, err := tx.Exec(ctx, `
+		UPDATE offer_templates
+		SET image_url = $1
+		WHERE store_id = $2 AND title = $3
+		  AND (image_url IS NULL OR image_url = '' OR image_url LIKE 'https://cdn.example.local/%' OR image_url LIKE 'https://picsum.photos/%' OR image_url LIKE '%/seed-media/%')`,
+		imgURL, storeID, tpl.Title,
+	); err != nil {
+		return err
+	}
 	_, err := tx.Exec(ctx, `
 		INSERT INTO offer_templates (
 			store_id, offer_type, title, description, allergens, image_url, category_id,
@@ -813,7 +860,7 @@ func ensureOfferTemplate(ctx context.Context, tx pgx.Tx, tpl seedOfferTemplate, 
 		WHERE NOT EXISTS (
 			SELECT 1 FROM offer_templates WHERE store_id = $1 AND title = $3
 		)`,
-		storeID, tpl.OfferType, tpl.Title, tpl.Description, tpl.Allergens, tpl.ImageURL, tpl.CategoryID,
+		storeID, tpl.OfferType, tpl.Title, tpl.Description, tpl.Allergens, imgURL, tpl.CategoryID,
 		tpl.OriginalPrice, tpl.DiscountPrice, tpl.Quantity, tpl.PickupStart, tpl.PickupEnd,
 		tpl.DaysOfWeek, tpl.IsActive,
 	)
