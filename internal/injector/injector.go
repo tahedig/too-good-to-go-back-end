@@ -22,6 +22,7 @@ import (
 	"github.com/tahedig/too-good-to-go/backend/internal/infrastructure/repository/postgres/driver"
 	redisrepo "github.com/tahedig/too-good-to-go/backend/internal/infrastructure/repository/redis"
 	"github.com/tahedig/too-good-to-go/backend/internal/infrastructure/sms"
+	mediastorage "github.com/tahedig/too-good-to-go/backend/internal/infrastructure/storage"
 	"github.com/tahedig/too-good-to-go/backend/internal/infrastructure/token"
 	"github.com/tahedig/too-good-to-go/backend/internal/presentation/handler"
 	handlerinterface "github.com/tahedig/too-good-to-go/backend/internal/presentation/handler/interface"
@@ -132,6 +133,8 @@ type database struct {
 	adminPanel      repository.AdminPanelRepository
 	stores          repository.StoreRepository
 	offers          repository.OfferRepository
+	vendorOffers    repository.VendorOfferRepository
+	vendorFinance   repository.VendorFinanceRepository
 	storeRequests   repository.StoreRequestRepository
 	pool            *pgxpool.Pool
 	checkers        []serviceinterface.HealthChecker
@@ -153,6 +156,8 @@ func provideDatabase(cfg *bootstrap.Config, log *slog.Logger) (*database, func()
 			reservations:    memory.NewReservationRepository(memOrders),
 			vendors:         memory.NewVendorApprovalRepository(),
 			vendorDashboard: memory.NewVendorDashboardRepository(),
+			vendorOffers:    memory.NewVendorOfferRepository(),
+			vendorFinance:   memory.NewVendorFinanceRepository(),
 			adminDashboard:  memory.NewAdminDashboardRepository(),
 			adminStores:     memory.NewAdminStoreRepository(),
 			adminGlobal:     memory.NewAdminGlobalRepository(),
@@ -186,6 +191,8 @@ func provideDatabase(cfg *bootstrap.Config, log *slog.Logger) (*database, func()
 		adminPanel:      postgres.NewAdminPanelRepository(pool),
 		stores:          postgres.NewStoreRepository(pool),
 		offers:          postgres.NewOfferRepository(pool),
+		vendorOffers:    postgres.NewVendorOfferRepository(pool),
+		vendorFinance:   postgres.NewVendorFinanceRepository(pool),
 		storeRequests:   postgres.NewStoreRequestRepository(pool),
 		pool:            pool,
 		checkers:        []serviceinterface.HealthChecker{driver.NewHealthChecker(pool)},
@@ -206,6 +213,32 @@ func provideVendorApprovalRepository(db *database) repository.VendorApprovalRepo
 
 func provideVendorDashboardRepository(db *database) repository.VendorDashboardRepository {
 	return db.vendorDashboard
+}
+
+func provideVendorOfferRepository(db *database) repository.VendorOfferRepository {
+	return db.vendorOffers
+}
+
+func provideVendorFinanceRepository(db *database) repository.VendorFinanceRepository {
+	return db.vendorFinance
+}
+
+func provideMediaStore(cfg *bootstrap.Config) mediastorage.MediaStore {
+	if cfg.MinIOEndpoint != "" {
+		return mediastorage.NewMinIOMediaStore(mediastorage.MinIOConfig{
+			Endpoint:  cfg.MinIOEndpoint,
+			AccessKey: cfg.MinIOAccessKey,
+			SecretKey: cfg.MinIOSecretKey,
+			Bucket:    cfg.MinIOBucket,
+			PublicURL: cfg.MinIOPublicURL,
+			UseSSL:    cfg.MinIOUseSSL,
+		})
+	}
+	return mediastorage.NewLocalMediaStore(cfg.MediaLocalDir, "/media")
+}
+
+func provideVendorMediaHandler(store mediastorage.MediaStore, cfg *bootstrap.Config) handlerinterface.VendorMediaHandler {
+	return handler.NewVendorMediaHandler(store, cfg.MediaMaxBytes)
 }
 
 func provideAdminDashboardRepository(db *database) repository.AdminDashboardRepository {
@@ -329,6 +362,9 @@ func provideHandlers(
 	reservation handlerinterface.ReservationHandler,
 	vendorApproval handlerinterface.VendorApprovalHandler,
 	vendorDashboard handlerinterface.VendorDashboardHandler,
+	vendorOffer handlerinterface.VendorOfferHandler,
+	vendorFinance handlerinterface.VendorFinanceHandler,
+	vendorMedia handlerinterface.VendorMediaHandler,
 	adminDashboard handlerinterface.AdminDashboardHandler,
 	adminStore handlerinterface.AdminStoreHandler,
 	adminStoreManagement handlerinterface.AdminStoreManagementHandler,
@@ -349,6 +385,9 @@ func provideHandlers(
 		Reservation:          reservation,
 		VendorApproval:       vendorApproval,
 		VendorDashboard:      vendorDashboard,
+		VendorOffer:          vendorOffer,
+		VendorFinance:        vendorFinance,
+		VendorMedia:          vendorMedia,
 		AdminDashboard:       adminDashboard,
 		AdminStore:           adminStore,
 		AdminStoreManagement: adminStoreManagement,
