@@ -49,6 +49,20 @@ Build a binary with a version stamp:
 go build -ldflags "-X main.version=v0.1.0" -o bin/api ./cmd/api
 ```
 
+## Run with Docker Compose
+
+```bash
+docker compose up --build --wait
+curl -i http://localhost:8080/health
+docker compose exec nginx nginx -t
+```
+
+Nginx publishes the API on host port `8080` and proxies requests to `api:8080`
+on the Compose network. Set `HOST_API_PORT` in `.env` to change the host port.
+Swagger is available at `http://localhost:8080/swagger/index.html`. This setup
+serves HTTP for development. For staging HTTPS, see the
+[staging deployment guide](deploy/README.md#public-https-endpoint-with-host-nginx).
+
 ## Configuration
 
 | Variable | Default | Description |
