@@ -23,5 +23,6 @@ type OTPRepository interface {
 	// MarkUsed atomically flags the OTP as used. It returns false if the
 	// OTP is missing or was already used.
 	MarkUsed(ctx context.Context, phone string) (bool, error)
-	Delete(ctx context.Context, phone string) error
+	// DeleteIfCurrent removes otp only if it has not been replaced by a resend.
+	DeleteIfCurrent(ctx context.Context, otp *model.OTP) error
 }

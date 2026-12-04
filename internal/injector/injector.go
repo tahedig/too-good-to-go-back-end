@@ -96,8 +96,8 @@ func provideHealthService(cfg *bootstrap.Config, log *slog.Logger, version strin
 
 func provideSMSSender(cfg *bootstrap.Config, log *slog.Logger) serviceinterface.SMSSender {
 	switch cfg.SMSProvider {
-	// Add real providers here (e.g. case bootstrap.SMSProviderFerzz). The
-	// value is validated in bootstrap, so the default is the fake sender.
+	case bootstrap.SMSProviderFerzz:
+		return sms.NewFerzzSender(cfg.FerzzAccessToken)
 	default:
 		return sms.NewFakeSender(log, !cfg.IsProduction())
 	}

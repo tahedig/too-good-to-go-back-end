@@ -67,8 +67,9 @@ go build -ldflags "-X main.version=v0.1.0" -o bin/api ./cmd/api
 | `OTP_TTL` | `5m` | OTP lifetime |
 | `OTP_MAX_ATTEMPTS` | `5` | Verification attempts per OTP (1-20) |
 | `OTP_RESEND_COOLDOWN` | `1m` | Minimum time between two codes for the same phone |
-| `OTP_EXPOSE_CODE` | `false` | Return the code as `debug_code` in the request response, for testing while SMS is faked. **Refused** when `APP_ENV=production` |
-| `SMS_PROVIDER` | `fake` | SMS provider; only the sandbox `fake` exists. Outside production it logs the SMS body at debug level |
+| `OTP_EXPOSE_CODE` | `false` | Return the code as `debug_code` with fake SMS outside production. Local Docker Compose defaults to `true` |
+| `SMS_PROVIDER` | `fake` | Use `fake` for the local sandbox or `ferzz` for real OTP SMS |
+| `FERZZ_ACCESS_TOKEN` | (none) | Required when `SMS_PROVIDER=ferzz` |
 | `AUTH_RATE_LIMIT` | `20` | Requests per client IP per window on `/auth/otp/*` |
 | `AUTH_RATE_WINDOW` | `1m` | Window for `AUTH_RATE_LIMIT` |
 | `REDIS_URL` | (none) | `redis://[:password@]host:port/db` (`rediss://` for TLS). Stores OTPs and rate-limit counters. **Required** when `APP_ENV` is not `development`; unset in development falls back to process memory |
@@ -148,12 +149,15 @@ atomic across instances. Scripts only use commands from Redis 2.6+, so any
 Redis version works. Redis is pinged at startup (a wrong `REDIS_URL` stops the
 server) and is reported in `/health` as `checks.redis`.
 
-**SMS delivery** is a sandbox for now (`SMS_PROVIDER=fake`): nothing leaves the
-server. To test the flow, either set `LOG_LEVEL=debug` and read the code from
-the `fake sms sent` log line, or set `OTP_EXPOSE_CODE=true` and read
-`debug_code` from the `/auth/otp/request` response. A real provider only needs
-to implement `serviceinterface.SMSSender` in `internal/infrastructure/sms` and
-be added to `newSMSSender` in `internal/injector`.
+With `SMS_PROVIDER=fake`, use `LOG_LEVEL=debug` to read the code in the
+`fake sms sent` log, or enable `OTP_EXPOSE_CODE` to receive `debug_code`
+from `/auth/otp/request` outside production.
+
+For real SMS, create a Ferzz service and access token. Match its code length
+and expiry to `OTP_LENGTH` and `OTP_TTL`, then set `SMS_PROVIDER=ferzz`,
+`FERZZ_ACCESS_TOKEN`, and `OTP_EXPOSE_CODE=false` in the backend environment.
+Test delivery to your own number through `POST /auth/otp/request`, then submit
+the received code to `POST /auth/otp/verify`.
 
 ## Health endpoint
 

@@ -15,7 +15,8 @@ const (
 
 	HealthPath = "/health"
 
-	SMSProviderFake = "fake"
+	SMSProviderFake  = "fake"
+	SMSProviderFerzz = "ferzz"
 
 	// DevFrontendOrigin is the Vite dev server, allowed by CORS in
 	// development when CORS_ALLOWED_ORIGINS is unset.

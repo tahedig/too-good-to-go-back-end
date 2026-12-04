@@ -55,9 +55,11 @@ func (r *otpRepository) MarkUsed(_ context.Context, phone string) (bool, error) 
 	return true, nil
 }
 
-func (r *otpRepository) Delete(_ context.Context, phone string) error {
+func (r *otpRepository) DeleteIfCurrent(_ context.Context, otp *model.OTP) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	delete(r.otps, phone)
+	if current := r.otps[otp.Phone]; current != nil && current.Salt == otp.Salt {
+		delete(r.otps, otp.Phone)
+	}
 	return nil
 }

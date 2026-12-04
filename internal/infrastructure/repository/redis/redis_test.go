@@ -154,7 +154,8 @@ func TestOTPMarkUsedAndDelete(t *testing.T) {
 		t.Fatalf("MarkUsed on a missing otp: ok=%v err=%v", ok, err)
 	}
 
-	if _, err := repo.Save(ctx, &model.OTP{Phone: phone, CreatedAt: now, ExpiresAt: now.Add(time.Minute)}, 0); err != nil {
+	otp := &model.OTP{Phone: phone, Salt: "current", CreatedAt: now, ExpiresAt: now.Add(time.Minute)}
+	if _, err := repo.Save(ctx, otp, 0); err != nil {
 		t.Fatal(err)
 	}
 	if ok, err := repo.MarkUsed(ctx, phone); err != nil || !ok {
@@ -167,7 +168,13 @@ func TestOTPMarkUsedAndDelete(t *testing.T) {
 		t.Fatalf("used flag not persisted: %+v", got)
 	}
 
-	if err := repo.Delete(ctx, phone); err != nil {
+	if err := repo.DeleteIfCurrent(ctx, &model.OTP{Phone: phone, Salt: "previous"}); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := repo.RecordAttempt(ctx, phone); err != nil || got == nil {
+		t.Fatalf("cleanup of previous OTP removed the current OTP: %v", err)
+	}
+	if err := repo.DeleteIfCurrent(ctx, otp); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := repo.RecordAttempt(ctx, phone); got != nil {
