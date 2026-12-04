@@ -14,6 +14,7 @@ import (
 	serviceinterface "github.com/tahedig/too-good-to-go/backend/internal/application/service/interface"
 	"github.com/tahedig/too-good-to-go/backend/internal/bootstrap"
 	"github.com/tahedig/too-good-to-go/backend/internal/domain/enum"
+	"github.com/tahedig/too-good-to-go/backend/internal/infrastructure/seedmedia"
 	handlerinterface "github.com/tahedig/too-good-to-go/backend/internal/presentation/handler/interface"
 	"github.com/tahedig/too-good-to-go/backend/internal/presentation/middleware"
 	middlewareinterface "github.com/tahedig/too-good-to-go/backend/internal/presentation/middleware/interface"
@@ -105,6 +106,8 @@ func New(
 	if cfg.MinIOEndpoint == "" && cfg.MediaLocalDir != "" {
 		r.Static("/media", cfg.MediaLocalDir)
 	}
+	r.GET(seedmedia.URLPrefix+":name", seedmedia.GinHandler())
+	r.HEAD(seedmedia.URLPrefix+":name", seedmedia.GinHandler())
 
 	if authMW == nil && (h.Protected != nil || h.Store != nil || h.StoreRequest != nil || h.Profile != nil || h.Order != nil || h.Reservation != nil || h.VendorApproval != nil || h.VendorDashboard != nil || h.VendorOffer != nil || h.VendorFinance != nil || h.VendorMedia != nil || h.AdminDashboard != nil || h.AdminStore != nil || h.AdminStoreManagement != nil || h.AdminGlobal != nil || h.AdminPanel != nil) {
 		// Refuse to start rather than serve private routes unauthenticated.
