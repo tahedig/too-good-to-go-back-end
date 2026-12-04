@@ -71,7 +71,7 @@ func (s *FerzzSender) SendOTP(ctx context.Context, phone, code string, _ time.Du
 	defer res.Body.Close()
 
 	if res.StatusCode != http.StatusOK {
-		return fmt.Errorf("Ferzz returned HTTP %d", res.StatusCode)
+		return fmt.Errorf("ferzz returned HTTP %d", res.StatusCode)
 	}
 
 	var result struct {
@@ -81,7 +81,7 @@ func (s *FerzzSender) SendOTP(ctx context.Context, phone, code string, _ time.Du
 		return fmt.Errorf("invalid Ferzz response")
 	}
 	if result.Status != http.StatusOK {
-		return fmt.Errorf("Ferzz reported status %d", result.Status)
+		return fmt.Errorf("ferzz reported status %d", result.Status)
 	}
 	return nil
 }
