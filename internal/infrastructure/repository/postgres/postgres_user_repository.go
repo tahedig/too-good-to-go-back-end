@@ -207,7 +207,9 @@ var ErrSchemaMissing = errors.New("database schema is missing or outdated: apply
 var requiredTables = []string{
 	"users", "roles", "user_roles",
 	"stores", "offers", "orders", "order_items", "payments",
-	"store_status_history",
+	"store_status_history", "subscription_plans", "vendor_subscriptions",
+	"payout_requests", "category_commission_overrides", "support_tickets",
+	"support_ticket_messages", "admin_activity_log", "platform_settings",
 }
 
 // VerifySchema checks that the tables and seeded roles the repositories rely

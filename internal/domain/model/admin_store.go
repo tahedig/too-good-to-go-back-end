@@ -53,6 +53,7 @@ type AdminStoreSubscription struct {
 // AdminOffer holds product/surprise-bag details for the admin store & offer detail views.
 type AdminOffer struct {
 	ID                string
+	CategoryID        int16
 	StoreID           string
 	StoreName         string
 	OwnerName         string

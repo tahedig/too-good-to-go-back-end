@@ -10,6 +10,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/redis/go-redis/v9"
 
 	"github.com/tahedig/too-good-to-go/backend/internal/application/service"
 	serviceinterface "github.com/tahedig/too-good-to-go/backend/internal/application/service/interface"
@@ -47,6 +48,7 @@ type storage struct {
 	otps     repository.OTPRepository
 	limiter  serviceinterface.RateLimiter
 	checkers []serviceinterface.HealthChecker
+	redis    *redis.Client
 }
 
 const redisConnectTimeout = 5 * time.Second
@@ -81,6 +83,7 @@ func provideStorage(cfg *bootstrap.Config, log *slog.Logger) (*storage, func(), 
 		otps:     redisrepo.NewOTPRepository(client, cfg.RedisKeyPrefix),
 		limiter:  redisrepo.NewRateLimiter(client, cfg.RedisKeyPrefix),
 		checkers: []serviceinterface.HealthChecker{redisrepo.NewHealthChecker(client)},
+		redis:    client,
 	}, cleanup, nil
 }
 
@@ -126,6 +129,8 @@ type database struct {
 	adminDashboard  repository.AdminDashboardRepository
 	adminStores     repository.AdminStoreRepository
 	storeManagement repository.AdminStoreManagementRepository
+	adminGlobal     repository.AdminGlobalRepository
+	adminPanel      repository.AdminPanelRepository
 	stores          repository.StoreRepository
 	offers          repository.OfferRepository
 	vendorOffers    repository.VendorOfferRepository
@@ -155,6 +160,8 @@ func provideDatabase(cfg *bootstrap.Config, log *slog.Logger) (*database, func()
 			vendorFinance:   memory.NewVendorFinanceRepository(),
 			adminDashboard:  memory.NewAdminDashboardRepository(),
 			adminStores:     memory.NewAdminStoreRepository(),
+			adminGlobal:     memory.NewAdminGlobalRepository(),
+			adminPanel:      memory.NewAdminPanelRepository(),
 		}, func() {}, nil
 	}
 
@@ -180,6 +187,8 @@ func provideDatabase(cfg *bootstrap.Config, log *slog.Logger) (*database, func()
 		adminDashboard:  postgres.NewAdminDashboardRepository(pool),
 		adminStores:     postgres.NewAdminStoreRepository(pool),
 		storeManagement: postgres.NewAdminStoreManagementRepository(pool),
+		adminGlobal:     postgres.NewAdminGlobalRepository(pool),
+		adminPanel:      postgres.NewAdminPanelRepository(pool),
 		stores:          postgres.NewStoreRepository(pool),
 		offers:          postgres.NewOfferRepository(pool),
 		vendorOffers:    postgres.NewVendorOfferRepository(pool),
@@ -242,6 +251,14 @@ func provideAdminStoreRepository(db *database) repository.AdminStoreRepository {
 
 func provideAdminStoreManagementRepository(db *database) repository.AdminStoreManagementRepository {
 	return db.storeManagement
+}
+
+func provideAdminGlobalRepository(db *database) repository.AdminGlobalRepository {
+	return db.adminGlobal
+}
+
+func provideAdminPanelRepository(db *database) repository.AdminPanelRepository {
+	return db.adminPanel
 }
 
 func provideAdminStoreManagementService(repo repository.AdminStoreManagementRepository) serviceinterface.AdminStoreManagementService {
@@ -351,6 +368,8 @@ func provideHandlers(
 	adminDashboard handlerinterface.AdminDashboardHandler,
 	adminStore handlerinterface.AdminStoreHandler,
 	adminStoreManagement handlerinterface.AdminStoreManagementHandler,
+	adminGlobal handlerinterface.AdminGlobalHandler,
+	adminPanel handlerinterface.AdminPanelHandler,
 	store handlerinterface.StoreHandler,
 	storeRequest handlerinterface.StoreRequestHandler,
 	publicStore handlerinterface.PublicStoreHandler,
@@ -372,6 +391,8 @@ func provideHandlers(
 		AdminDashboard:       adminDashboard,
 		AdminStore:           adminStore,
 		AdminStoreManagement: adminStoreManagement,
+		AdminGlobal:          adminGlobal,
+		AdminPanel:           adminPanel,
 		Store:                store,
 		StoreRequest:         storeRequest,
 		PublicStore:          publicStore,

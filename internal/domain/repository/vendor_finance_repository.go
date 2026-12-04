@@ -8,9 +8,9 @@ import (
 )
 
 var (
-	ErrVendorNotFound          = errors.New("vendor profile not found")
+	ErrVendorNotFound           = errors.New("vendor profile not found")
 	ErrSubscriptionPlanNotFound = errors.New("subscription plan not found")
-	ErrInsufficientBalance     = errors.New("requested payout exceeds available balance")
+	ErrInsufficientBalance      = errors.New("requested payout exceeds available balance")
 )
 
 // VendorFinanceRepository handles vendor financial overview, transactions, plans, and payouts.

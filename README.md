@@ -317,6 +317,45 @@ nothing creates orders yet.
 - Returns `active_store`, `stores`, `pending_store_requests`, `kpis` (`received_revenue`, `reserved_packages`, `available_packages`, `active_offers`), `reservation_counts` (per status plus `active` and `total`), `today` (Asia/Tehran day activity), `financial` (payout summary + commission plan), `nearest_reservation`, and `recent_reservations`.
 - All queries run inside a single read-only `RepeatableRead` snapshot in PostgreSQL, with `Cache-Control: no-store`. Amounts are in Toman and timestamps are UTC.
 
+## Admin panel endpoints
+
+All routes below require an admin JWT. Admin GETs set `Cache-Control: no-store`.
+Lists use `page` (1-1,000,000, default 1) and `limit` (1-100, default 20).
+
+### Global offers and orders
+
+- `GET /admin/offers`: filters `search`, `status=active|inactive|draft|sold_out|expired|cancelled`, `category=<category id>`, `page`, and `limit`. `inactive` means every non-active offer status.
+- `GET /admin/orders`: filters `search`, `status` or `active`, `store_id`, `vendor_id`, Tehran local `date=YYYY-MM-DD`, `page`, and `limit`.
+- `GET /admin/orders/:id`: full order detail. `vendor_id` is `vendors.public_id`; `delivery_status` is `pending`, `ready_for_pickup`, `delivered`, or `not_delivered`.
+- `GET /admin/customers`, `GET /admin/customers/:id`, and `GET /admin/customers/:id/orders`: customer profiles and histories.
+
+### Finance
+
+- Overview/report, plans, commission, subscriptions, transactions, settlements:
+  `GET/PATCH /admin/finance/...`.
+- Sales count when `status` is `paid`, `ready`, `completed`, or `no_show`.
+- Financial and daily totals use Toman snapshot columns and Asia/Tehran day boundaries.
+- Pending settlements include `pending` and `approved` payout requests.
+- Transactions are a read-only union of payments, refunds, paid payouts, and active subscription fees.
+- Effective checkout commission precedence is vendor override, active subscription plan, category override, platform default, then 15%.
+
+### Support, settings, and activity
+
+- `GET /admin/support/tickets`, `GET /admin/support/tickets/:id`, and `POST /admin/support/tickets/:id/reply`.
+- `GET/PATCH /admin/settings` for `support_phone`, `cancel_window_hours`, and `maintenance_mode`.
+- `GET /admin/activity` for the admin audit log.
+
+## Docker
+
+Start PostgreSQL/PostGIS, Redis, migrations, seed profile, and the API:
+
+```bash
+docker compose up -d --build
+docker compose --profile seed run --rm seed
+docker compose ps
+curl http://localhost:8080/health
+```
+
 ## Vendor approval (admin)
 
 Admins review stores under `/admin/vendors` (admin role only: `401` without a
@@ -419,10 +458,45 @@ log with it from any layer:
 logger.FromContext(ctx, s.log).Info("offer reserved", "offer_id", id)
 ```
 
+## Seed & Demo Data
+
+The repository includes an idempotent seeder (`cmd/seed`) for local development and staging validation. It refuses to run when `APP_ENV=production`.
+
+What it seeds:
+- **Demo accounts:** 1 `admin`, 2 `vendor_owner`, and 2 `customer` accounts (with default customer addresses).
+- **Stores:** 6 stores across multiple categories (`5` `approved` + `1` `pending` for admin review), with working hours, primary images, and approval history.
+- **Offers:** 22 offers across approved stores (`active`, `sold_out`, `expired`, `inactive`), varied prices/discounts, quantities, and allergens.
+- **Reservations (orders):** 22 orders covering `pending_payment`, `paid`, `ready`, `completed`, `cancelled` (by customer, vendor, and admin), `expired`, and `no_show`, along with `order_items`, `order_status_history`, and `payments`.
+
+### Running the seeder
+
+1. Apply migrations first:
+   ```bash
+   make migrate-up DB_URL="postgres://app:app@localhost:5432/tgtg?sslmode=disable"
+   ```
+2. Configure environment variables in `.env` (never commit `.env` or real phone numbers):
+   - `DATABASE_URL` (required)
+   - `SEED_ADMIN_PHONE`, `SEED_VENDOR_PHONES`, `SEED_CUSTOMER_PHONES` (comma-separated; required in `staging`, optional in `development` where synthetic `+989000000001`–`+989000000005` defaults are used).
+3. Run the seeder (safe to re-run repeatedly without creating duplicates):
+   ```bash
+   make seed
+   # or: go run ./cmd/seed
+   # or with Docker Compose:
+   docker compose --profile seed run --rm seed
+   ```
+
+### Accessing demo accounts safely
+
+Authentication is passwordless OTP + JWT. In local development and staging (never production), set `OTP_EXPOSE_CODE=true` in `.env` so `POST /auth/otp/request` returns `debug_code`:
+
+1. Request an OTP for a configured demo phone (`POST /auth/otp/request` with `{"phone": "<demo_phone>"}`).
+2. Verify using the returned `debug_code` (`POST /auth/otp/verify` with `{"phone": "<demo_phone>", "code": "<debug_code>"}`) to obtain a role-scoped `access_token`.
+
 ## Project layout
 
 ```
 cmd/api/                  entrypoint: config, logger, server, graceful shutdown
+cmd/seed/                 idempotent dev/staging database seeder
 internal/
   bootstrap/              env config and constants
   domain/                 models, enums, repository interfaces, typed exceptions

@@ -1,6 +1,6 @@
 services:
   db:
-    image: postgis/postgis:16-3.4
+    build: ./deploy/postgres
     environment:
       POSTGRES_USER: app
       POSTGRES_PASSWORD: app
@@ -75,6 +75,17 @@ services:
         condition: service_healthy
       minio:
         condition: service_started
+
+  seed:
+    build: .
+    profiles: ["seed"]
+    command: ["/bin/seed"]
+    environment:
+      APP_ENV: development
+      DATABASE_URL: postgres://app:app@db:5432/tgtg?sslmode=disable
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
 
 volumes:
   pgdata:

@@ -65,6 +65,7 @@ func newAdminStoreTestPool(t *testing.T) *pgxpool.Pool {
 		"000014_reservation_checkout_support.up.sql",
 		"000015_create_catalogue_views_and_favorites.up.sql",
 		"000016_create_financial_management.up.sql",
+		"000017_admin_panel.up.sql",
 	}
 	for _, f := range migrations {
 		sqlBytes, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "migrations", f))

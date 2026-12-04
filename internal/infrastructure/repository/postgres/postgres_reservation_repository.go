@@ -55,7 +55,20 @@ SELECT f.id, f.public_id::text, f.store_id, f.offer_type::text, f.title, f.image
        ST_Y(s.location::geometry), ST_X(s.location::geometry),
        s.status::text, s.accepts_orders, s.deleted_at IS NOT NULL,
        COALESCE(c.name_fa, ''),
-       COALESCE(v.commission_rate, (SELECT (value #>> '{}')::numeric FROM platform_settings WHERE key = 'commission_default_percent'), 15),
+       COALESCE(
+         v.commission_rate,
+         (SELECT sp.commission_rate
+          FROM vendor_subscriptions vs
+          JOIN subscription_plans sp ON sp.id=vs.plan_id
+          WHERE vs.vendor_id=v.id AND vs.status='active'
+          ORDER BY vs.starts_at DESC NULLS LAST, vs.created_at DESC
+          LIMIT 1),
+         (SELECT co.commission_rate
+          FROM category_commission_overrides co
+          WHERE co.category_id=COALESCE(f.category_id,s.category_id)),
+         (SELECT (value #>> '{}')::numeric FROM platform_settings WHERE key='commission_default_percent'),
+         15
+       ),
        COALESCE((SELECT (value #>> '{}')::bigint FROM platform_settings WHERE key = 'customer_service_fee'), 0)
 FROM offers f
 JOIN stores s ON s.id = f.store_id
