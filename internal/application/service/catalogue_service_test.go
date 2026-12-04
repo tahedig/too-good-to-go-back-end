@@ -245,3 +245,70 @@ func TestPickupWindowText(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 }
+
+func TestSearchTimeOfDayNearbyAndTotalCount(t *testing.T) {
+	nearbyTrue := true
+	repo := &fakeCatalogueRepo{
+		search: []model.CatalogueOffer{
+			{ID: 1, PublicID: "o1", Title: "نان بربری", TotalCount: 7},
+		},
+	}
+	svc := NewCatalogueService(repo)
+
+	// Valid time-of-day + nearby=true with lat/lng defaults radius_km to 5.0 and returns total_count=7.
+	res, err := svc.SearchOffers(context.Background(), dto.CatalogueQuery{
+		Q:              "نان ۱۲۳",
+		PickupTimeFrom: "18:00",
+		PickupTimeTo:   "21:00",
+		Lat:            catF64(35.72),
+		Lng:            catF64(51.33),
+		Nearby:         &nearbyTrue,
+	})
+	if err != nil {
+		t.Fatalf("SearchOffers() err = %v", err)
+	}
+	if res.TotalCount == nil || *res.TotalCount != 7 {
+		t.Fatalf("TotalCount = %v, want 7", res.TotalCount)
+	}
+	if repo.lastSrch.Sort != "relevance" {
+		t.Fatalf("Sort = %q, want relevance", repo.lastSrch.Sort)
+	}
+	if repo.lastSrch.RawQuery != "نان 123" {
+		t.Fatalf("RawQuery = %q, want %q", repo.lastSrch.RawQuery, "نان 123")
+	}
+	if repo.lastSrch.PickupTimeFrom != "18:00" || repo.lastSrch.PickupTimeTo != "21:00" {
+		t.Fatalf("pickup time = %q..%q, want 18:00..21:00", repo.lastSrch.PickupTimeFrom, repo.lastSrch.PickupTimeTo)
+	}
+	if repo.lastSrch.RadiusKm == nil || *repo.lastSrch.RadiusKm != 5.0 {
+		t.Fatalf("RadiusKm = %v, want 5.0", repo.lastSrch.RadiusKm)
+	}
+
+	// nearby=true without lat/lng must fail.
+	if _, err := svc.SearchOffers(context.Background(), dto.CatalogueQuery{Nearby: &nearbyTrue}); err == nil {
+		t.Fatal("expected error for nearby=true without lat/lng")
+	}
+	// Invalid time-of-day format or inverted range must fail.
+	if _, err := svc.SearchOffers(context.Background(), dto.CatalogueQuery{PickupTimeFrom: "9:00"}); err == nil {
+		t.Fatal("expected error for invalid pickup_time_from format")
+	}
+	if _, err := svc.SearchOffers(context.Background(), dto.CatalogueQuery{PickupTimeFrom: "20:00", PickupTimeTo: "18:00"}); err == nil {
+		t.Fatal("expected error for pickup_time_from >= pickup_time_to")
+	}
+}
+
+func TestFiltersMetadata(t *testing.T) {
+	svc := NewCatalogueService(&fakeCatalogueRepo{})
+	res, err := svc.Filters(context.Background())
+	if err != nil {
+		t.Fatalf("Filters() err = %v", err)
+	}
+	if res.NearbyRadiusKm != 5.0 || res.Timezone != "Asia/Tehran" {
+		t.Fatalf("unexpected filter metadata: nearby=%v tz=%q", res.NearbyRadiusKm, res.Timezone)
+	}
+	if res.PickupTime.Min != "08:00" || res.PickupTime.Max != "23:00" || res.PickupTime.StepMinutes != 30 {
+		t.Fatalf("unexpected pickup_time config: %+v", res.PickupTime)
+	}
+	if res.PickupDayRange.MinDaysAhead != 0 || res.PickupDayRange.MaxDaysAhead != 2 {
+		t.Fatalf("unexpected pickup_day_range: %+v", res.PickupDayRange)
+	}
+}

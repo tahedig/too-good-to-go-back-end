@@ -18,17 +18,30 @@ const sqlCatalogueSearch = `WITH vec_candidates AS (
     SELECT e.*,
            fn_distance_m($10::float8, $11::float8, e.store_lat, e.store_lng) AS distance_m,
            (round(-(
-               CASE WHEN ($1::text IS NOT NULL AND (fn_normalize_persian(e.title) ILIKE $1::text ESCAPE '\' OR fn_normalize_persian(e.store_name) ILIKE $1::text ESCAPE '\')) THEN 0.50 ELSE 0.0 END
+               CASE
+                   WHEN $18::text IS NOT NULL AND fn_normalize_persian(e.title) = $18::text THEN 1.00
+                   WHEN $21::text IS NOT NULL AND fn_normalize_persian(e.title) ILIKE $21::text ESCAPE '\' THEN 0.75
+                   WHEN $1::text  IS NOT NULL AND (fn_normalize_persian(e.category_name) ILIKE $1::text ESCAPE '\' OR fn_normalize_persian(e.category_slug) ILIKE $1::text ESCAPE '\') THEN 0.55
+                   WHEN $1::text  IS NOT NULL AND fn_normalize_persian(e.store_name) ILIKE $1::text ESCAPE '\' THEN 0.45
+                   WHEN $1::text  IS NOT NULL AND (
+                       fn_normalize_persian(e.title) ILIKE $1::text ESCAPE '\'
+                       OR fn_normalize_persian(COALESCE(e.description, '')) ILIKE $1::text ESCAPE '\'
+                       OR fn_normalize_persian(COALESCE(e.store_biography, '')) ILIKE $1::text ESCAPE '\'
+                   ) THEN 0.30
+                   ELSE 0.0
+               END
                + CASE WHEN $18::text IS NOT NULL THEN
-                   0.45 * GREATEST(
+                   0.25 * GREATEST(
                        word_similarity($18::text, fn_normalize_persian(e.title)),
                        word_similarity($18::text, fn_normalize_persian(e.store_name)),
                        word_similarity($18::text, fn_normalize_persian(e.category_name)),
-                       word_similarity($18::text, fn_normalize_persian(COALESCE(e.description, '')))
+                       word_similarity($18::text, fn_normalize_persian(e.category_slug)),
+                       word_similarity($18::text, fn_normalize_persian(COALESCE(e.description, ''))),
+                       word_similarity($18::text, fn_normalize_persian(COALESCE(e.store_biography, '')))
                    )
                  ELSE 0.0 END
                + CASE WHEN vc.vec_sim IS NOT NULL THEN
-                   0.70 * GREATEST(0.0, vc.vec_sim)
+                   0.35 * GREATEST(0.0, vc.vec_sim)
                  ELSE 0.0 END
            ) * 1000000))::bigint AS relevance_key
     FROM eligible_offers e
@@ -36,11 +49,17 @@ const sqlCatalogueSearch = `WITH vec_candidates AS (
     WHERE ($1::text  IS NULL
            OR fn_normalize_persian(e.title) ILIKE $1::text ESCAPE '\'
            OR fn_normalize_persian(e.store_name) ILIKE $1::text ESCAPE '\'
+           OR fn_normalize_persian(e.category_name) ILIKE $1::text ESCAPE '\'
+           OR fn_normalize_persian(e.category_slug) ILIKE $1::text ESCAPE '\'
+           OR fn_normalize_persian(COALESCE(e.description, '')) ILIKE $1::text ESCAPE '\'
+           OR fn_normalize_persian(COALESCE(e.store_biography, '')) ILIKE $1::text ESCAPE '\'
            OR ($18::text IS NOT NULL AND (
                word_similarity($18::text, fn_normalize_persian(e.title)) >= 0.30
                OR word_similarity($18::text, fn_normalize_persian(e.store_name)) >= 0.30
                OR word_similarity($18::text, fn_normalize_persian(e.category_name)) >= 0.30
+               OR word_similarity($18::text, fn_normalize_persian(e.category_slug)) >= 0.30
                OR word_similarity($18::text, fn_normalize_persian(COALESCE(e.description, ''))) >= 0.25
+               OR word_similarity($18::text, fn_normalize_persian(COALESCE(e.store_biography, ''))) >= 0.25
            ))
            OR (vc.id IS NOT NULL AND vc.vec_sim >= 0.25))
       AND ($2::smallint[]  IS NULL OR e.category_id = ANY($2::smallint[]))
@@ -49,6 +68,8 @@ const sqlCatalogueSearch = `WITH vec_candidates AS (
       AND ($5::bigint  IS NULL OR e.price <= $5::bigint)
       AND ($6::timestamptz  IS NULL OR e.pickup_end   > $6::timestamptz)      -- delivery window overlaps the requested range
       AND ($7::timestamptz  IS NULL OR e.pickup_start < $7::timestamptz)
+      AND ($22::time IS NULL OR (e.pickup_end   AT TIME ZONE 'Asia/Tehran')::time > $22::time)
+      AND ($23::time IS NULL OR (e.pickup_start AT TIME ZONE 'Asia/Tehran')::time < $23::time)
       AND ($8::text[]  IS NULL OR NOT EXISTS (SELECT 1 FROM offer_allergens oa
                                       WHERE oa.offer_id = e.id AND oa.allergen_code = ANY($8::text[])))
       AND ($9::text::uuid  IS NULL OR e.store_public_id = $9::text::uuid)
@@ -59,15 +80,19 @@ const sqlCatalogueSearch = `WITH vec_candidates AS (
                          WHEN 'relevance'  THEN b.relevance_key
                          ELSE -b.id END AS sort_key           -- newest = highest id first
     FROM base b
+    WHERE ($17::float8 IS NULL OR b.distance_m <= $17::float8 * 1000)
+), counted AS (
+    SELECT k.*, count(*) OVER ()::bigint AS total_count
+    FROM keyed k
 )
-SELECT k.public_id, k.title, k.image_url, k.price, k.original_price, k.discount_percent, k.currency,
-       k.quantity_available, k.pickup_start, k.pickup_end, k.category_slug, k.category_name,
-       k.store_public_id, k.store_name, k.store_logo_url, k.distance_m, k.sort_key, k.id,
-       EXISTS (SELECT 1 FROM favorite_offers f WHERE f.user_id = $15::bigint AND f.offer_id = k.id) AS is_favorite
-FROM keyed k
-WHERE ($13::bigint IS NULL OR (k.sort_key, k.id) > ($13::bigint, $14::bigint))      -- keyset pagination: stable, no OFFSET
-  AND ($17::float8 IS NULL OR k.distance_m <= $17::float8 * 1000)
-ORDER BY k.sort_key, k.id                                   -- id as final tie-breaker => stable order
+SELECT c.public_id, c.title, c.image_url, c.price, c.original_price, c.discount_percent, c.currency,
+       c.quantity_available, c.pickup_start, c.pickup_end, c.category_slug, c.category_name,
+       c.store_public_id, c.store_name, c.store_logo_url, c.distance_m, c.sort_key, c.id,
+       EXISTS (SELECT 1 FROM favorite_offers f WHERE f.user_id = $15::bigint AND f.offer_id = c.id) AS is_favorite,
+       c.total_count
+FROM counted c
+WHERE ($13::bigint IS NULL OR (c.sort_key, c.id) > ($13::bigint, $14::bigint))      -- keyset pagination: stable, no OFFSET
+ORDER BY c.sort_key, c.id                                   -- id as final tie-breaker => stable order
 LIMIT $16::int`
 
 // home_categories (from home_sections.sql)

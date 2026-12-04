@@ -20,6 +20,8 @@ type CatalogueSearch struct {
 	PriceMax         *int64
 	PickupFrom       *time.Time
 	PickupTo         *time.Time
+	PickupTimeFrom   string // HH:MM in Asia/Tehran, or ""
+	PickupTimeTo     string // HH:MM in Asia/Tehran, or ""
 	ExcludeAllergens []string
 	StorePublicID    string
 	Lat, Lng         *float64
@@ -83,6 +85,7 @@ type CatalogueOffer struct {
 	SortKey           int64
 	ID                int64
 	IsFavorite        bool
+	TotalCount        int64
 }
 
 // HomeOffer is one row of a home section.

@@ -96,6 +96,19 @@ func (r *queryReader) floatp(name string) *float64 {
 	return &f
 }
 
+func (r *queryReader) boolp(name string) *bool {
+	s := r.str(name)
+	if s == "" {
+		return nil
+	}
+	b, err := strconv.ParseBool(s)
+	if err != nil {
+		r.fail(name, "must be true or false")
+		return nil
+	}
+	return &b
+}
+
 func (r *queryReader) timep(name string) *time.Time {
 	s := r.str(name)
 	if s == "" {

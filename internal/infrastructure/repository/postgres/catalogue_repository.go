@@ -150,17 +150,43 @@ func scanCatalogueOffers(rows pgx.Rows) ([]model.CatalogueOffer, error) {
 	return out, rows.Err()
 }
 
+func scanCatalogueSearchOffers(rows pgx.Rows) ([]model.CatalogueOffer, error) {
+	defer rows.Close()
+	out := []model.CatalogueOffer{}
+	for rows.Next() {
+		var (
+			o         model.CatalogueOffer
+			pubID     pgtype.UUID
+			storePub  pgtype.UUID
+			qty, disc int32
+		)
+		if err := rows.Scan(
+			&pubID, &o.Title, &o.ImageURL, &o.Price, &o.OriginalPrice, &disc, &o.Currency,
+			&qty, &o.PickupStart, &o.PickupEnd, &o.CategorySlug, &o.CategoryName,
+			&storePub, &o.StoreName, &o.StoreLogoURL, &o.DistanceM, &o.SortKey, &o.ID, &o.IsFavorite, &o.TotalCount,
+		); err != nil {
+			return nil, err
+		}
+		o.PublicID, o.StorePublicID = uuidString(pubID), uuidString(storePub)
+		o.QuantityAvailable, o.DiscountPercent = int(qty), int(disc)
+		out = append(out, o)
+	}
+	return out, rows.Err()
+}
+
 func (r *catalogueRepository) Search(ctx context.Context, p model.CatalogueSearch) ([]model.CatalogueOffer, error) {
 	rawQuery := strings.TrimSpace(p.RawQuery)
 	if rawQuery == "" && strings.TrimSpace(p.Query) != "" {
 		rawQuery = embedding.NormalizeText(p.Query)
 	}
-	var like any
+	var like, prefixLike any
 	if rawQuery != "" {
-		like = "%" + escapeCatalogueLike(rawQuery) + "%"
+		escaped := escapeCatalogueLike(rawQuery)
+		like = "%" + escaped + "%"
+		prefixLike = escaped + "%"
 	}
 	ck := cursorArgs(p.Cursor, false) // key, id
-	// $1..$20, same order as scripts/catalogue/sql/catalogue_search.sql
+	// $1..$23, same order as scripts/catalogue/sql/catalogue_search.sql
 	rows, err := r.db.Query(ctx, sqlCatalogueSearch,
 		like, nilIfEmptyInts(p.CategoryIDs), nilIfBlank(p.Kind),
 		p.PriceMin, p.PriceMax, p.PickupFrom, p.PickupTo,
@@ -168,11 +194,12 @@ func (r *catalogueRepository) Search(ctx context.Context, p model.CatalogueSearc
 		p.Lat, p.Lng, p.Sort, ck[0], ck[1],
 		p.UserID, p.Limit, p.RadiusKm,
 		nilIfBlank(rawQuery), nilIfBlank(p.QueryVector), nilIfBlank(p.QueryModel),
+		prefixLike, nilIfBlank(p.PickupTimeFrom), nilIfBlank(p.PickupTimeTo),
 	)
 	if err != nil {
 		return nil, err
 	}
-	return scanCatalogueOffers(rows)
+	return scanCatalogueSearchOffers(rows)
 }
 
 func (r *catalogueRepository) Favorites(ctx context.Context, p model.CatalogueFavoritesSearch) ([]model.CatalogueOffer, error) {
