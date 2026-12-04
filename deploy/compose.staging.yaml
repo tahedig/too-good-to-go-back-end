@@ -41,6 +41,23 @@ services:
         aliases:
           - redis
 
+  minio:
+    image: minio/minio:latest
+    container_name: staging-backend-minio
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ACCESS_KEY:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY:-minioadmin}
+    volumes:
+      - backend-miniodata:/data
+    ports:
+      - "${MINIO_BIND:-127.0.0.1}:${MINIO_PORT:-9000}:9000"
+    restart: unless-stopped
+    networks:
+      staging-app:
+        aliases:
+          - minio
+
   api:
     image: ${BACKEND_IMAGE:?BACKEND_IMAGE must reference an immutable commit-tagged image}
     container_name: staging-backend-api
@@ -77,3 +94,5 @@ volumes:
     name: staging-backend-pgdata
   backend-redisdata:
     name: staging-backend-redisdata
+  backend-miniodata:
+    name: staging-backend-miniodata

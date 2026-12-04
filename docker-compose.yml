@@ -19,6 +19,22 @@ services:
       interval: 5s
       retries: 10
 
+  minio:
+    image: minio/minio:latest
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    volumes:
+      - miniodata:/data
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      retries: 10
+
   migrate:
     image: migrate/migrate
     volumes:
@@ -44,6 +60,12 @@ services:
       REDIS_URL: redis://redis:6379/0
       JWT_SECRET: change-me-to-a-long-random-string-32chars
       OTP_EXPOSE_CODE: "true" # returns debug_code, since SMS is fake
+      HTTP_MAX_BODY_BYTES: "10485760"
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ACCESS_KEY: minioadmin
+      MINIO_SECRET_KEY: minioadmin
+      MINIO_BUCKET: tgtg-media
+      MINIO_PUBLIC_URL: http://localhost:9000/tgtg-media
     ports:
       - "8080:8080"
     depends_on:
@@ -51,6 +73,9 @@ services:
         condition: service_completed_successfully
       redis:
         condition: service_healthy
+      minio:
+        condition: service_started
 
 volumes:
   pgdata:
+  miniodata:
