@@ -36,11 +36,18 @@ type Handlers struct {
 	VendorApproval handlerinterface.VendorApprovalHandler
 	// VendorDashboard serves the authenticated vendor's dashboard (/vendor/dashboard).
 	VendorDashboard handlerinterface.VendorDashboardHandler
+	VendorOffer     handlerinterface.VendorOfferHandler
+	VendorFinance   handlerinterface.VendorFinanceHandler
+	VendorMedia     handlerinterface.VendorMediaHandler
 	// AdminDashboard serves the admin-only platform summary (/admin/dashboard).
 	AdminDashboard handlerinterface.AdminDashboardHandler
 	// AdminStore serves the admin panel's store details (/admin/stores).
 	AdminStore           handlerinterface.AdminStoreHandler
 	AdminStoreManagement handlerinterface.AdminStoreManagementHandler
+	// AdminGlobal serves platform-wide offers, orders, and customer lists.
+	AdminGlobal handlerinterface.AdminGlobalHandler
+	// AdminPanel serves finance, support, settings, and audit-log endpoints.
+	AdminPanel handlerinterface.AdminPanelHandler
 }
 
 func New(
@@ -95,7 +102,11 @@ func New(
 	auth.POST("/request", h.Auth.RequestOTP)
 	auth.POST("/verify", h.Auth.VerifyOTP)
 
-	if authMW == nil && (h.Protected != nil || h.Store != nil || h.StoreRequest != nil || h.Profile != nil || h.Order != nil || h.Reservation != nil || h.VendorApproval != nil || h.VendorDashboard != nil || h.AdminDashboard != nil || h.AdminStore != nil || h.AdminStoreManagement != nil) {
+	if cfg.MinIOEndpoint == "" && cfg.MediaLocalDir != "" {
+		r.Static("/media", cfg.MediaLocalDir)
+	}
+
+	if authMW == nil && (h.Protected != nil || h.Store != nil || h.StoreRequest != nil || h.Profile != nil || h.Order != nil || h.Reservation != nil || h.VendorApproval != nil || h.VendorDashboard != nil || h.VendorOffer != nil || h.VendorFinance != nil || h.VendorMedia != nil || h.AdminDashboard != nil || h.AdminStore != nil || h.AdminStoreManagement != nil || h.AdminGlobal != nil || h.AdminPanel != nil) {
 		// Refuse to start rather than serve private routes unauthenticated.
 		return nil, errors.New("router: auth middleware is required for protected routes")
 	}
@@ -118,48 +129,26 @@ func New(
 	if h.UserAuth != nil {
 		vendor.Use(h.UserAuth.Optional())
 	}
-	if h.Store != nil {
-		vendor.GET("/stores", h.Store.ListStores)
-		vendor.GET("/stores/:id", h.Store.GetStore)
-		vendor.PATCH("/stores/:id", h.Store.UpdateStore)
-		vendor.PUT("/stores/:id", h.Store.UpdateStore)
-	}
-	if h.StoreRequest != nil {
-		vendor.GET("/store-requests", h.StoreRequest.ListStoreRequests)
-		vendor.GET("/store-requests/:id", h.StoreRequest.GetStoreRequest)
-		vendor.POST("/store-requests", h.StoreRequest.CreateStoreRequest)
-	}
-	if h.VendorDashboard != nil {
-		vendor.GET("/dashboard", h.VendorDashboard.GetDashboard)
-	}
-	if h.Order != nil {
-		vendor.GET("/store", h.Order.GetVendorStore)
-		vendor.GET("/orders", h.Order.ListVendorOrders)
-		vendor.GET("/orders/summary", h.Order.GetVendorOrderSummary)
-		vendor.GET("/orders/:id", h.Order.GetVendorOrder)
-		vendor.POST("/orders/:id/verify-pickup", h.Order.VerifyPickup)
-		vendor.PATCH("/orders/:id/status", h.Order.UpdateVendorOrderStatus)
-	}
+	mountVendorRoutes(vendor, h)
 
 	// Mirror under /api/v1/vendor for frontend api client compatibility.
 	apiV1Vendor := r.Group("/api/v1/vendor")
 	if authMW != nil {
 		apiV1Vendor.Use(authMW.Authenticate(), authMW.RequireRoles(enum.RoleVendor))
 	}
-	if h.Order != nil {
-		apiV1Vendor.GET("/store", h.Order.GetVendorStore)
-		apiV1Vendor.GET("/orders", h.Order.ListVendorOrders)
-		apiV1Vendor.GET("/orders/summary", h.Order.GetVendorOrderSummary)
-		apiV1Vendor.GET("/orders/:id", h.Order.GetVendorOrder)
-		apiV1Vendor.POST("/orders/:id/verify-pickup", h.Order.VerifyPickup)
-		apiV1Vendor.PATCH("/orders/:id/status", h.Order.UpdateVendorOrderStatus)
+	if h.UserAuth != nil {
+		apiV1Vendor.Use(h.UserAuth.Optional())
 	}
+	mountVendorRoutes(apiV1Vendor, h)
 
 	if h.Profile != nil {
 		customer := r.Group("/customer")
 		customer.Use(authMW.Authenticate(), authMW.RequireRoles(enum.RoleCustomer))
 		customer.GET("/profile", h.Profile.GetProfile)
 		customer.PATCH("/profile", h.Profile.UpdateProfile)
+		customer.GET("/location", h.Profile.GetLocation)
+		customer.PUT("/location", h.Profile.UpdateLocation)
+		customer.PATCH("/location", h.Profile.UpdateLocation)
 	}
 
 	// Any signed-in user may list their own orders: a vendor or admin can
@@ -175,8 +164,38 @@ func New(
 	}
 
 	// Admin only: every /admin route needs a valid token with the admin role.
-	if h.VendorApproval != nil || h.AdminDashboard != nil || h.AdminStore != nil || h.AdminStoreManagement != nil {
+	if h.VendorApproval != nil || h.AdminDashboard != nil || h.AdminStore != nil || h.AdminStoreManagement != nil || h.AdminGlobal != nil || h.AdminPanel != nil {
 		admin := r.Group("/admin", authMW.Authenticate(), authMW.RequireRoles(enum.RoleAdmin))
+		if h.AdminGlobal != nil {
+			admin.GET("/offers", h.AdminGlobal.ListOffers)
+			admin.GET("/orders", h.AdminGlobal.ListOrders)
+			admin.GET("/orders/:id", h.AdminGlobal.GetOrder)
+			admin.GET("/customers", h.AdminGlobal.ListCustomers)
+			admin.GET("/customers/:id", h.AdminGlobal.GetCustomer)
+			admin.GET("/customers/:id/orders", h.AdminGlobal.ListCustomerOrders)
+		}
+		if h.AdminPanel != nil {
+			admin.GET("/finance/overview", h.AdminPanel.GetFinanceOverview)
+			admin.GET("/finance/reports", h.AdminPanel.GetFinanceReport)
+			admin.GET("/finance/plans", h.AdminPanel.ListPlans)
+			admin.POST("/finance/plans", h.AdminPanel.CreatePlan)
+			admin.PATCH("/finance/plans/:id", h.AdminPanel.UpdatePlan)
+			admin.GET("/finance/commission", h.AdminPanel.GetCommission)
+			admin.PATCH("/finance/commission", h.AdminPanel.SetCommission)
+			admin.GET("/finance/subscriptions", h.AdminPanel.ListSubscriptions)
+			admin.POST("/finance/subscriptions/:id/approve-upgrade", h.AdminPanel.ApproveSubscriptionUpgrade)
+			admin.GET("/finance/transactions", h.AdminPanel.ListTransactions)
+			admin.GET("/finance/settlements", h.AdminPanel.ListSettlements)
+			admin.POST("/finance/settlements/:id/approve", h.AdminPanel.ApproveSettlement)
+			admin.POST("/finance/settlements/:id/reject", h.AdminPanel.RejectSettlement)
+			admin.POST("/finance/settlements/:id/complete", h.AdminPanel.CompleteSettlement)
+			admin.GET("/support/tickets", h.AdminPanel.ListTickets)
+			admin.GET("/support/tickets/:id", h.AdminPanel.GetTicket)
+			admin.POST("/support/tickets/:id/reply", h.AdminPanel.UpdateTicket)
+			admin.GET("/settings", h.AdminPanel.ListSettings)
+			admin.PATCH("/settings", h.AdminPanel.UpdateSetting)
+			admin.GET("/activity", h.AdminPanel.ListActivity)
+		}
 		if h.VendorApproval != nil {
 			admin.GET("/vendors", h.VendorApproval.ListVendors)
 			admin.GET("/vendors/:id", h.VendorApproval.GetVendor)
@@ -213,4 +232,49 @@ func New(
 	registerCatalogue(r, h, authMW)
 
 	return r, nil
+}
+
+func mountVendorRoutes(group *gin.RouterGroup, h Handlers) {
+	if h.Store != nil {
+		group.GET("/stores", h.Store.ListStores)
+		group.GET("/stores/:id", h.Store.GetStore)
+		group.PATCH("/stores/:id", h.Store.UpdateStore)
+		group.PUT("/stores/:id", h.Store.UpdateStore)
+	}
+	if h.StoreRequest != nil {
+		group.GET("/store-requests", h.StoreRequest.ListStoreRequests)
+		group.GET("/store-requests/:id", h.StoreRequest.GetStoreRequest)
+		group.POST("/store-requests", h.StoreRequest.CreateStoreRequest)
+	}
+	if h.VendorDashboard != nil {
+		group.GET("/dashboard", h.VendorDashboard.GetDashboard)
+	}
+	if h.Order != nil {
+		group.GET("/store", h.Order.GetVendorStore)
+		group.GET("/orders", h.Order.ListVendorOrders)
+		group.GET("/orders/summary", h.Order.GetVendorOrderSummary)
+		group.GET("/orders/:id", h.Order.GetVendorOrder)
+		group.POST("/orders/:id/verify-pickup", h.Order.VerifyPickup)
+		group.PATCH("/orders/:id/status", h.Order.UpdateVendorOrderStatus)
+	}
+	if h.VendorOffer != nil {
+		group.GET("/stores/:id/offers", h.VendorOffer.ListOffers)
+		group.POST("/stores/:id/offers", h.VendorOffer.CreateOffer)
+		group.GET("/offers/:offerId", h.VendorOffer.GetOffer)
+		group.PATCH("/offers/:offerId", h.VendorOffer.UpdateOffer)
+		group.DELETE("/offers/:offerId", h.VendorOffer.DeleteOffer)
+		group.POST("/offers/:offerId/publish", h.VendorOffer.PublishOffer)
+		group.POST("/offers/:offerId/unpublish", h.VendorOffer.UnpublishOffer)
+	}
+	if h.VendorFinance != nil {
+		group.GET("/finance/overview", h.VendorFinance.GetOverview)
+		group.GET("/finance/transactions", h.VendorFinance.ListTransactions)
+		group.GET("/finance/plans", h.VendorFinance.ListPlans)
+		group.POST("/finance/plan-upgrade-requests", h.VendorFinance.RequestPlanUpgrade)
+		group.GET("/finance/settlements", h.VendorFinance.ListSettlements)
+		group.POST("/finance/payout-requests", h.VendorFinance.RequestPayout)
+	}
+	if h.VendorMedia != nil {
+		group.POST("/media", h.VendorMedia.Upload)
+	}
 }

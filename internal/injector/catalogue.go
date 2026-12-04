@@ -6,6 +6,7 @@ import (
 	"github.com/tahedig/too-good-to-go/backend/internal/application/service"
 	serviceinterface "github.com/tahedig/too-good-to-go/backend/internal/application/service/interface"
 	"github.com/tahedig/too-good-to-go/backend/internal/bootstrap"
+	"github.com/tahedig/too-good-to-go/backend/internal/infrastructure/embedding"
 	postgresrepo "github.com/tahedig/too-good-to-go/backend/internal/infrastructure/repository/postgres"
 	"github.com/tahedig/too-good-to-go/backend/internal/presentation/handler"
 	handlerinterface "github.com/tahedig/too-good-to-go/backend/internal/presentation/handler/interface"
@@ -13,11 +14,18 @@ import (
 	middlewareinterface "github.com/tahedig/too-good-to-go/backend/internal/presentation/middleware/interface"
 )
 
-func provideCatalogueService(db *database) serviceinterface.CatalogueService {
+func provideEmbeddingService(cfg *bootstrap.Config, store *storage) serviceinterface.EmbeddingService {
+	if store == nil {
+		return embedding.NewClient(cfg, nil)
+	}
+	return embedding.NewClient(cfg, store.redis)
+}
+
+func provideCatalogueService(db *database, embedder serviceinterface.EmbeddingService) serviceinterface.CatalogueService {
 	if db == nil || db.pool == nil {
 		return nil
 	}
-	return service.NewCatalogueService(postgresrepo.NewCatalogueRepository(db.pool))
+	return service.NewCatalogueServiceWithEmbedding(postgresrepo.NewCatalogueRepository(db.pool), embedder)
 }
 
 func provideCatalogueHandler(svc serviceinterface.CatalogueService) handlerinterface.CatalogueHandler {

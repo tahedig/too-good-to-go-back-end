@@ -81,6 +81,26 @@ type Config struct {
 	// may call the API, e.g. the admin panel. Empty means no cross-origin
 	// access. In development it defaults to the Vite dev server.
 	CORSAllowedOrigins []string
+
+	// MinIO / media upload configuration. When MinIOEndpoint is empty, uploaded
+	// media is stored on local disk in MediaLocalDir and served under /media/.
+	MinIOEndpoint  string
+	MinIOAccessKey string
+	MinIOSecretKey string
+	MinIOBucket    string
+	MinIOPublicURL string
+	MinIOUseSSL    bool
+	MediaLocalDir  string
+	MediaMaxBytes  int64
+
+	// EmbeddingProvider selects the vector embedding backend for semantic search
+	// ("none", "openai", "gemini", or "ollama"). Defaults to "none" (keyword+trigram only).
+	EmbeddingProvider string
+	EmbeddingAPIKey   string
+	EmbeddingBaseURL  string
+	EmbeddingModel    string
+	EmbeddingTimeout  time.Duration
+	EmbeddingCacheTTL time.Duration
 }
 
 // Addr returns the host:port the HTTP server listens on.
@@ -129,6 +149,20 @@ func LoadConfig() (*Config, error) {
 		VendorPhones:        p.phones("VENDOR_PHONES"),
 		TrustedProxies:      p.list("TRUSTED_PROXIES"),
 		CORSAllowedOrigins:  p.origins("CORS_ALLOWED_ORIGINS"),
+		MinIOEndpoint:       p.string("MINIO_ENDPOINT", ""),
+		MinIOAccessKey:      p.string("MINIO_ACCESS_KEY", ""),
+		MinIOSecretKey:      p.string("MINIO_SECRET_KEY", ""),
+		MinIOBucket:         p.string("MINIO_BUCKET", "tgtg-media"),
+		MinIOPublicURL:      p.string("MINIO_PUBLIC_URL", ""),
+		MinIOUseSSL:         p.bool("MINIO_USE_SSL", false),
+		MediaLocalDir:       p.string("MEDIA_LOCAL_DIR", "./uploads"),
+		MediaMaxBytes:       int64(p.intRange("MEDIA_MAX_BYTES", 5<<20, 1<<10, 20<<20)),
+		EmbeddingProvider:   p.oneOf("EMBEDDING_PROVIDER", "none", "none", "openai", "gemini", "ollama"),
+		EmbeddingAPIKey:     p.string("EMBEDDING_API_KEY", ""),
+		EmbeddingBaseURL:    p.string("EMBEDDING_BASE_URL", ""),
+		EmbeddingModel:      p.string("EMBEDDING_MODEL", ""),
+		EmbeddingTimeout:    p.duration("EMBEDDING_TIMEOUT", 3*time.Second),
+		EmbeddingCacheTTL:   p.duration("EMBEDDING_CACHE_TTL", 24*time.Hour),
 	}
 	if cfg.CORSAllowedOrigins == nil && cfg.AppEnv == EnvDevelopment {
 		cfg.CORSAllowedOrigins = []string{DevFrontendOrigin}

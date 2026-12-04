@@ -11,6 +11,9 @@ type CatalogueCursor struct {
 // CatalogueSearch is the validated input of the catalogue query (scripts/catalogue/sql/catalogue_search.sql).
 type CatalogueSearch struct {
 	Query            string // raw text; the repository escapes LIKE wildcards
+	RawQuery         string // normalized text for trigram fuzzy matching
+	QueryVector      string // pgvector literal "[...]" or "" when disabled
+	QueryModel       string // embedding model identifier ("provider:model") for consistency check
 	CategoryIDs      []int16
 	Kind             string
 	PriceMin         *int64
@@ -21,7 +24,7 @@ type CatalogueSearch struct {
 	StorePublicID    string
 	Lat, Lng         *float64
 	RadiusKm         *float64
-	Sort             string // nearest | price_asc | price_desc | newest
+	Sort             string // relevance | nearest | price_asc | price_desc | newest
 	Cursor           *CatalogueCursor
 	UserID           *int64
 	Limit            int // the service passes page size + 1

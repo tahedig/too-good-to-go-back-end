@@ -10,6 +10,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/redis/go-redis/v9"
 
 	"github.com/tahedig/too-good-to-go/backend/internal/application/service"
 	serviceinterface "github.com/tahedig/too-good-to-go/backend/internal/application/service/interface"
@@ -21,6 +22,7 @@ import (
 	"github.com/tahedig/too-good-to-go/backend/internal/infrastructure/repository/postgres/driver"
 	redisrepo "github.com/tahedig/too-good-to-go/backend/internal/infrastructure/repository/redis"
 	"github.com/tahedig/too-good-to-go/backend/internal/infrastructure/sms"
+	mediastorage "github.com/tahedig/too-good-to-go/backend/internal/infrastructure/storage"
 	"github.com/tahedig/too-good-to-go/backend/internal/infrastructure/token"
 	"github.com/tahedig/too-good-to-go/backend/internal/presentation/handler"
 	handlerinterface "github.com/tahedig/too-good-to-go/backend/internal/presentation/handler/interface"
@@ -46,6 +48,7 @@ type storage struct {
 	otps     repository.OTPRepository
 	limiter  serviceinterface.RateLimiter
 	checkers []serviceinterface.HealthChecker
+	redis    *redis.Client
 }
 
 const redisConnectTimeout = 5 * time.Second
@@ -80,6 +83,7 @@ func provideStorage(cfg *bootstrap.Config, log *slog.Logger) (*storage, func(), 
 		otps:     redisrepo.NewOTPRepository(client, cfg.RedisKeyPrefix),
 		limiter:  redisrepo.NewRateLimiter(client, cfg.RedisKeyPrefix),
 		checkers: []serviceinterface.HealthChecker{redisrepo.NewHealthChecker(client)},
+		redis:    client,
 	}, cleanup, nil
 }
 
@@ -125,8 +129,12 @@ type database struct {
 	adminDashboard  repository.AdminDashboardRepository
 	adminStores     repository.AdminStoreRepository
 	storeManagement repository.AdminStoreManagementRepository
+	adminGlobal     repository.AdminGlobalRepository
+	adminPanel      repository.AdminPanelRepository
 	stores          repository.StoreRepository
 	offers          repository.OfferRepository
+	vendorOffers    repository.VendorOfferRepository
+	vendorFinance   repository.VendorFinanceRepository
 	storeRequests   repository.StoreRequestRepository
 	pool            *pgxpool.Pool
 	checkers        []serviceinterface.HealthChecker
@@ -148,8 +156,12 @@ func provideDatabase(cfg *bootstrap.Config, log *slog.Logger) (*database, func()
 			reservations:    memory.NewReservationRepository(memOrders),
 			vendors:         memory.NewVendorApprovalRepository(),
 			vendorDashboard: memory.NewVendorDashboardRepository(),
+			vendorOffers:    memory.NewVendorOfferRepository(),
+			vendorFinance:   memory.NewVendorFinanceRepository(),
 			adminDashboard:  memory.NewAdminDashboardRepository(),
 			adminStores:     memory.NewAdminStoreRepository(),
+			adminGlobal:     memory.NewAdminGlobalRepository(),
+			adminPanel:      memory.NewAdminPanelRepository(),
 		}, func() {}, nil
 	}
 
@@ -175,8 +187,12 @@ func provideDatabase(cfg *bootstrap.Config, log *slog.Logger) (*database, func()
 		adminDashboard:  postgres.NewAdminDashboardRepository(pool),
 		adminStores:     postgres.NewAdminStoreRepository(pool),
 		storeManagement: postgres.NewAdminStoreManagementRepository(pool),
+		adminGlobal:     postgres.NewAdminGlobalRepository(pool),
+		adminPanel:      postgres.NewAdminPanelRepository(pool),
 		stores:          postgres.NewStoreRepository(pool),
 		offers:          postgres.NewOfferRepository(pool),
+		vendorOffers:    postgres.NewVendorOfferRepository(pool),
+		vendorFinance:   postgres.NewVendorFinanceRepository(pool),
 		storeRequests:   postgres.NewStoreRequestRepository(pool),
 		pool:            pool,
 		checkers:        []serviceinterface.HealthChecker{driver.NewHealthChecker(pool)},
@@ -199,6 +215,32 @@ func provideVendorDashboardRepository(db *database) repository.VendorDashboardRe
 	return db.vendorDashboard
 }
 
+func provideVendorOfferRepository(db *database) repository.VendorOfferRepository {
+	return db.vendorOffers
+}
+
+func provideVendorFinanceRepository(db *database) repository.VendorFinanceRepository {
+	return db.vendorFinance
+}
+
+func provideMediaStore(cfg *bootstrap.Config) mediastorage.MediaStore {
+	if cfg.MinIOEndpoint != "" {
+		return mediastorage.NewMinIOMediaStore(mediastorage.MinIOConfig{
+			Endpoint:  cfg.MinIOEndpoint,
+			AccessKey: cfg.MinIOAccessKey,
+			SecretKey: cfg.MinIOSecretKey,
+			Bucket:    cfg.MinIOBucket,
+			PublicURL: cfg.MinIOPublicURL,
+			UseSSL:    cfg.MinIOUseSSL,
+		})
+	}
+	return mediastorage.NewLocalMediaStore(cfg.MediaLocalDir, "/media")
+}
+
+func provideVendorMediaHandler(store mediastorage.MediaStore, cfg *bootstrap.Config) handlerinterface.VendorMediaHandler {
+	return handler.NewVendorMediaHandler(store, cfg.MediaMaxBytes)
+}
+
 func provideAdminDashboardRepository(db *database) repository.AdminDashboardRepository {
 	return db.adminDashboard
 }
@@ -209,6 +251,14 @@ func provideAdminStoreRepository(db *database) repository.AdminStoreRepository {
 
 func provideAdminStoreManagementRepository(db *database) repository.AdminStoreManagementRepository {
 	return db.storeManagement
+}
+
+func provideAdminGlobalRepository(db *database) repository.AdminGlobalRepository {
+	return db.adminGlobal
+}
+
+func provideAdminPanelRepository(db *database) repository.AdminPanelRepository {
+	return db.adminPanel
 }
 
 func provideAdminStoreManagementService(repo repository.AdminStoreManagementRepository) serviceinterface.AdminStoreManagementService {
@@ -312,9 +362,14 @@ func provideHandlers(
 	reservation handlerinterface.ReservationHandler,
 	vendorApproval handlerinterface.VendorApprovalHandler,
 	vendorDashboard handlerinterface.VendorDashboardHandler,
+	vendorOffer handlerinterface.VendorOfferHandler,
+	vendorFinance handlerinterface.VendorFinanceHandler,
+	vendorMedia handlerinterface.VendorMediaHandler,
 	adminDashboard handlerinterface.AdminDashboardHandler,
 	adminStore handlerinterface.AdminStoreHandler,
 	adminStoreManagement handlerinterface.AdminStoreManagementHandler,
+	adminGlobal handlerinterface.AdminGlobalHandler,
+	adminPanel handlerinterface.AdminPanelHandler,
 	store handlerinterface.StoreHandler,
 	storeRequest handlerinterface.StoreRequestHandler,
 	publicStore handlerinterface.PublicStoreHandler,
@@ -330,9 +385,14 @@ func provideHandlers(
 		Reservation:          reservation,
 		VendorApproval:       vendorApproval,
 		VendorDashboard:      vendorDashboard,
+		VendorOffer:          vendorOffer,
+		VendorFinance:        vendorFinance,
+		VendorMedia:          vendorMedia,
 		AdminDashboard:       adminDashboard,
 		AdminStore:           adminStore,
 		AdminStoreManagement: adminStoreManagement,
+		AdminGlobal:          adminGlobal,
+		AdminPanel:           adminPanel,
 		Store:                store,
 		StoreRequest:         storeRequest,
 		PublicStore:          publicStore,

@@ -47,7 +47,7 @@ func (h *profileHandler) GetProfile(c *gin.Context) {
 }
 
 // UpdateProfile godoc
-// @Summary   Update the customer display name
+// @Summary   Update the customer profile
 // @Tags      customer
 // @Accept    json
 // @Produce   json
@@ -70,7 +70,7 @@ func (h *profileHandler) UpdateProfile(c *gin.Context) {
 		abortWithError(c, err)
 		return
 	}
-	user, err := h.svc.UpdateFullName(c.Request.Context(), userID, req.DisplayName)
+	user, err := h.svc.UpdateProfile(c.Request.Context(), userID, req.DisplayName, req.LocationName, req.Latitude, req.Longitude)
 	if err != nil {
 		abortWithError(c, err)
 		return
@@ -78,6 +78,77 @@ func (h *profileHandler) UpdateProfile(c *gin.Context) {
 	c.JSON(http.StatusOK, toProfileResponse(user))
 }
 
+// GetLocation godoc
+// @Summary   Get the customer's preferred location
+// @Tags      customer
+// @Produce   json
+// @Security  BearerAuth
+// @Success   200 {object} dto.CustomerLocationResponse
+// @Failure   401 {object} dto.ErrorResponse
+// @Failure   403 {object} dto.ErrorResponse
+// @Router    /customer/location [get]
+func (h *profileHandler) GetLocation(c *gin.Context) {
+	userID := c.GetString(bootstrap.CtxKeyUserID)
+	if userID == "" {
+		abortWithError(c, exception.NewUnauthorized("authentication required"))
+		return
+	}
+
+	user, err := h.svc.Get(c.Request.Context(), userID)
+	if err != nil {
+		abortWithError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, dto.CustomerLocationResponse{
+		LocationName: user.LocationName,
+		Latitude:     user.Latitude,
+		Longitude:    user.Longitude,
+	})
+}
+
+// UpdateLocation godoc
+// @Summary   Update the customer's preferred location
+// @Tags      customer
+// @Accept    json
+// @Produce   json
+// @Security  BearerAuth
+// @Param     body body dto.UpdateCustomerLocationRequest true "Preferred location payload"
+// @Success   200 {object} dto.CustomerLocationResponse
+// @Failure   400 {object} dto.ErrorResponse
+// @Failure   401 {object} dto.ErrorResponse
+// @Failure   403 {object} dto.ErrorResponse
+// @Router    /customer/location [put]
+func (h *profileHandler) UpdateLocation(c *gin.Context) {
+	userID := c.GetString(bootstrap.CtxKeyUserID)
+	if userID == "" {
+		abortWithError(c, exception.NewUnauthorized("authentication required"))
+		return
+	}
+
+	var req dto.UpdateCustomerLocationRequest
+	if err := bindJSON(c, &req); err != nil {
+		abortWithError(c, err)
+		return
+	}
+	user, err := h.svc.UpdateLocation(c.Request.Context(), userID, req.LocationName, req.Latitude, req.Longitude)
+	if err != nil {
+		abortWithError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, dto.CustomerLocationResponse{
+		LocationName: user.LocationName,
+		Latitude:     user.Latitude,
+		Longitude:    user.Longitude,
+	})
+}
+
 func toProfileResponse(user *model.User) dto.ProfileResponse {
-	return dto.ProfileResponse{UserID: user.ID, DisplayName: user.FullName, Phone: user.Phone}
+	return dto.ProfileResponse{
+		UserID:       user.ID,
+		DisplayName:  user.FullName,
+		Phone:        user.Phone,
+		LocationName: user.LocationName,
+		Latitude:     user.Latitude,
+		Longitude:    user.Longitude,
+	}
 }

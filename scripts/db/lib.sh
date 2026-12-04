@@ -35,7 +35,7 @@ load_config() {
   unset PGPASSWORD   # never accept a password through the environment
   RETENTION_DAYS="${RETENTION_DAYS:-14}"
   RETENTION_MIN_KEEP="${RETENTION_MIN_KEEP:-3}"
-  CHECKSUM_TABLES="${CHECKSUM_TABLES:-roles users user_roles otp_codes}"
+  CHECKSUM_TABLES="${CHECKSUM_TABLES:-roles users user_roles otp_codes stores offers orders order_items payments vendor_subscriptions payout_requests}"
   BACKUP_GPG_RECIPIENT="${BACKUP_GPG_RECIPIENT:-}"
   RESTORE_PGHOST="${RESTORE_PGHOST:-$PGHOST}"
   RESTORE_PGPORT="${RESTORE_PGPORT:-$PGPORT}"

@@ -19,12 +19,15 @@ type User struct {
 	// ID is the public identifier (users.public_id, a UUID). It is what
 	// tokens and API responses carry; the database's numeric key never
 	// leaves the repository.
-	ID        string
-	Phone     string // E.164, unique
-	FullName  string
-	Role      enum.Role
-	Status    UserStatus
-	CreatedAt time.Time
+	ID           string
+	Phone        string // E.164, unique
+	FullName     string
+	LocationName string
+	Latitude     *float64
+	Longitude    *float64
+	Role         enum.Role
+	Status       UserStatus
+	CreatedAt    time.Time
 }
 
 // CanLogin reports whether a session may be issued for this user.
