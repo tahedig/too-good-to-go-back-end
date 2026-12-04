@@ -13,9 +13,12 @@ type CatalogueQuery struct {
 	PriceMax         *int64
 	PickupFrom       *time.Time
 	PickupTo         *time.Time
+	PickupTimeFrom   string
+	PickupTimeTo     string
 	ExcludeAllergens []string
 	Lat, Lng         *float64
 	RadiusKm         *float64
+	Nearby           *bool
 	Sort             string
 	Cursor           string
 	Limit            *int
@@ -85,6 +88,7 @@ type CatalogueOfferCard struct {
 // CatalogueOfferList is a keyset-paginated list. Send next_cursor back as ?cursor= to get the next page.
 type CatalogueOfferList struct {
 	Items      []CatalogueOfferCard `json:"items"`
+	TotalCount *int64               `json:"total_count,omitempty" example:"22"`
 	HasMore    bool                 `json:"has_more" example:"true"`
 	NextCursor *string              `json:"next_cursor,omitempty" example:"eyJzIjoibmVhcmVzdCIsImsxIjo2MDB9"`
 }
@@ -110,13 +114,28 @@ type FilterPriceRange struct {
 	Max int64 `json:"max" example:"70000"`
 }
 
+type FilterPickupTimeConfig struct {
+	Min         string `json:"min" example:"08:00"`
+	Max         string `json:"max" example:"23:00"`
+	StepMinutes int    `json:"step_minutes" example:"30"`
+}
+
+type FilterPickupDayRange struct {
+	MinDaysAhead int `json:"min_days_ahead" example:"0"`
+	MaxDaysAhead int `json:"max_days_ahead" example:"2"`
+}
+
 type CatalogueFiltersResponse struct {
-	Kinds       []FilterOption         `json:"kinds"`
-	Categories  []HomeCategoryResponse `json:"categories"`
-	Allergens   []FilterOption         `json:"allergens"`
-	Price       FilterPriceRange       `json:"price"`
-	SortOptions []FilterOption         `json:"sort_options"`
-	OfferCount  int64                  `json:"offer_count" example:"22"`
+	Kinds          []FilterOption         `json:"kinds"`
+	Categories     []HomeCategoryResponse `json:"categories"`
+	Allergens      []FilterOption         `json:"allergens"`
+	Price          FilterPriceRange       `json:"price"`
+	SortOptions    []FilterOption         `json:"sort_options"`
+	OfferCount     int64                  `json:"offer_count" example:"22"`
+	NearbyRadiusKm float64                `json:"nearby_radius_km" example:"5"`
+	PickupTime     FilterPickupTimeConfig `json:"pickup_time"`
+	PickupDayRange FilterPickupDayRange   `json:"pickup_day_range"`
+	Timezone       string                 `json:"timezone" example:"Asia/Tehran"`
 }
 
 type CatalogueMapOffer struct {

@@ -29,22 +29,29 @@ const (
 	mapDefaultLimit = 100
 	mapMaxLimit     = 300
 
-	catMaxRadiusKm      = 100.0
-	homeDefaultRadiusKm = 8.0 // same radius the SQL tests use for "popular nearby"
-	mapDefaultRadiusKm  = 5.0
-	catMaxQueryLen      = 100
-	catMaxListItems     = 20
-	catMaxCategoryID    = 32767
-	catCursorMaxEncoded = 200
-	catSortRelevance    = "relevance"
-	catSortNearest      = "nearest"
-	catSortPriceAsc     = "price_asc"
-	catSortPriceDesc    = "price_desc"
-	catSortNewest       = "newest"
-	catCursorScopeFavs  = "favorites"
-	catKindBakery       = "bakery"
-	catKindReadyMeal    = "ready_meal"
-	catKindGrocery      = "grocery"
+	catMaxRadiusKm        = 100.0
+	catNearbyRadiusKm     = 5.0
+	homeDefaultRadiusKm   = 8.0 // same radius the SQL tests use for "popular nearby"
+	mapDefaultRadiusKm    = 5.0
+	catPickupTimeMin      = "08:00"
+	catPickupTimeMax      = "23:00"
+	catPickupTimeStepMin  = 30
+	catPickupMinDaysAhead = 0
+	catPickupMaxDaysAhead = 2
+	catTimezone           = "Asia/Tehran"
+	catMaxQueryLen        = 100
+	catMaxListItems       = 20
+	catMaxCategoryID      = 32767
+	catCursorMaxEncoded   = 200
+	catSortRelevance      = "relevance"
+	catSortNearest        = "nearest"
+	catSortPriceAsc       = "price_asc"
+	catSortPriceDesc      = "price_desc"
+	catSortNewest         = "newest"
+	catCursorScopeFavs    = "favorites"
+	catKindBakery         = "bakery"
+	catKindReadyMeal      = "ready_meal"
+	catKindGrocery        = "grocery"
 
 	defaultCancellationCutoff = 2 * time.Hour
 )
@@ -171,6 +178,17 @@ func (s *catalogueService) search(ctx context.Context, storeID string, q dto.Cat
 	if q.PickupFrom != nil && q.PickupTo != nil && !q.PickupFrom.Before(*q.PickupTo) {
 		v.add("pickup_from", "must be earlier than pickup_to")
 	}
+	pickupTimeFrom, fromMin, okFrom := parseTimeOfDay(q.PickupTimeFrom)
+	if !okFrom {
+		v.add("pickup_time_from", "must be in HH:MM format (00:00 to 23:59)")
+	}
+	pickupTimeTo, toMin, okTo := parseTimeOfDay(q.PickupTimeTo)
+	if !okTo {
+		v.add("pickup_time_to", "must be in HH:MM format (00:00 to 23:59)")
+	}
+	if pickupTimeFrom != "" && pickupTimeTo != "" && okFrom && okTo && fromMin >= toMin {
+		v.add("pickup_time_from", "must be earlier than pickup_time_to")
+	}
 	var radius *float64
 	if q.RadiusKm != nil {
 		if lat == nil {
@@ -178,6 +196,14 @@ func (s *catalogueService) search(ctx context.Context, storeID string, q dto.Cat
 		}
 		r := v.radius(q.RadiusKm, 0)
 		radius = &r
+	}
+	if q.Nearby != nil && *q.Nearby {
+		if lat == nil {
+			v.add("nearby", "requires lat and lng")
+		} else if radius == nil {
+			r := catNearbyRadiusKm
+			radius = &r
+		}
 	}
 
 	sort := strings.ToLower(strings.TrimSpace(q.Sort))
@@ -218,14 +244,25 @@ func (s *catalogueService) search(ctx context.Context, storeID string, q dto.Cat
 	rows, err := s.repo.Search(ctx, model.CatalogueSearch{
 		Query: text, RawQuery: rawQuery, QueryVector: queryVector, QueryModel: queryModel,
 		CategoryIDs: cats, Kind: kind, PriceMin: q.PriceMin, PriceMax: q.PriceMax,
-		PickupFrom: q.PickupFrom, PickupTo: q.PickupTo, ExcludeAllergens: allergens,
-		StorePublicID: storeID, Lat: lat, Lng: lng, RadiusKm: radius, Sort: sort,
+		PickupFrom: q.PickupFrom, PickupTo: q.PickupTo,
+		PickupTimeFrom: pickupTimeFrom, PickupTimeTo: pickupTimeTo,
+		ExcludeAllergens: allergens,
+		StorePublicID:    storeID, Lat: lat, Lng: lng, RadiusKm: radius, Sort: sort,
 		Cursor: cur, UserID: q.UserID, Limit: limit + 1,
 	})
 	if err != nil {
 		return nil, exception.NewInternalServer(err)
 	}
-	return s.catalogueList(rows, limit, "catalogue:"+sort), nil
+	var total int64
+	if len(rows) > 0 {
+		total = rows[0].TotalCount
+		if total == 0 {
+			total = int64(len(rows))
+		}
+	}
+	list := s.catalogueList(rows, limit, "catalogue:"+sort)
+	list.TotalCount = &total
+	return list, nil
 }
 
 func (s *catalogueService) catalogueList(rows []model.CatalogueOffer, limit int, scope string) *dto.CatalogueOfferList {
@@ -281,7 +318,18 @@ func (s *catalogueService) Filters(ctx context.Context) (*dto.CatalogueFiltersRe
 			{Value: catSortPriceDesc, Label: "گران‌ترین"},
 			{Value: catSortNewest, Label: "جدیدترین"},
 		},
-		OfferCount: data.OfferCount,
+		OfferCount:     data.OfferCount,
+		NearbyRadiusKm: catNearbyRadiusKm,
+		PickupTime: dto.FilterPickupTimeConfig{
+			Min:         catPickupTimeMin,
+			Max:         catPickupTimeMax,
+			StepMinutes: catPickupTimeStepMin,
+		},
+		PickupDayRange: dto.FilterPickupDayRange{
+			MinDaysAhead: catPickupMinDaysAhead,
+			MaxDaysAhead: catPickupMaxDaysAhead,
+		},
+		Timezone: catTimezone,
 	}
 	for _, c := range cats {
 		res.Categories = append(res.Categories, dto.HomeCategoryResponse{ID: c.ID, Slug: c.Slug, Name: c.NameFA, Kind: c.Kind})
@@ -661,4 +709,18 @@ func distanceText(m *int64) string {
 		return fmt.Sprintf("%s متر", toPersianDigits(fmt.Sprintf("%d", *m)))
 	}
 	return fmt.Sprintf("%s کیلومتر", toPersianDigits(fmt.Sprintf("%.1f", float64(*m)/1000)))
+}
+
+// parseTimeOfDay validates an optional "HH:MM" (24-hour) string and returns the
+// normalized "HH:MM" value, minutes since midnight, and whether it is valid.
+func parseTimeOfDay(raw string) (string, int, bool) {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return "", 0, true
+	}
+	t, err := time.Parse("15:04", s)
+	if err != nil || len(s) != 5 {
+		return "", 0, false
+	}
+	return t.Format("15:04"), t.Hour()*60 + t.Minute(), true
 }
