@@ -64,10 +64,10 @@ type MinIOConfig struct {
 
 // MinIOMediaStore uploads objects to MinIO using AWS Signature Version 4.
 type MinIOMediaStore struct {
-	cfg        MinIOConfig
-	client     *http.Client
-	bucketOnce sync.Once
-	bucketErr  error
+	cfg         MinIOConfig
+	client      *http.Client
+	bucketMu    sync.Mutex
+	bucketReady bool
 }
 
 // NewMinIOMediaStore creates a MinIOMediaStore.
@@ -96,11 +96,8 @@ func NewMinIOMediaStore(cfg MinIOConfig) *MinIOMediaStore {
 }
 
 func (s *MinIOMediaStore) PutObject(ctx context.Context, key, contentType string, data []byte) (string, error) {
-	s.bucketOnce.Do(func() {
-		s.bucketErr = s.ensureBucket(ctx)
-	})
-	if s.bucketErr != nil {
-		return "", s.bucketErr
+	if err := s.ensureBucketReady(ctx); err != nil {
+		return "", err
 	}
 
 	objectKey := strings.TrimLeft(key, "/")
@@ -123,6 +120,19 @@ func (s *MinIOMediaStore) PutObject(ctx context.Context, key, contentType string
 		return "", fmt.Errorf("minio put object status %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
 	}
 	return s.cfg.PublicURL + "/" + objectKey, nil
+}
+
+func (s *MinIOMediaStore) ensureBucketReady(ctx context.Context) error {
+	s.bucketMu.Lock()
+	defer s.bucketMu.Unlock()
+	if s.bucketReady {
+		return nil
+	}
+	if err := s.ensureBucket(ctx); err != nil {
+		return err
+	}
+	s.bucketReady = true
+	return nil
 }
 
 func (s *MinIOMediaStore) ensureBucket(ctx context.Context) error {

@@ -119,10 +119,16 @@ func TestVendorMediaUploadLocalAndMinIO(t *testing.T) {
 		t.Fatalf("uploaded file missing on disk: %v", err)
 	}
 
-	// MinIO S3v4 PUT test against mock MinIO HTTP server
+	// MinIO S3v4 PUT test against mock MinIO HTTP server (verifying transient bucket error is retried)
 	var gotBucket, gotObj, gotAuth string
+	bucketAttempts := 0
 	minioSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodPut && r.URL.Path == "/tgtg-media" {
+			bucketAttempts++
+			if bucketAttempts == 1 {
+				w.WriteHeader(http.StatusServiceUnavailable)
+				return
+			}
 			w.WriteHeader(http.StatusOK)
 			gotBucket = r.URL.Path
 			return
@@ -144,11 +150,14 @@ func TestVendorMediaUploadLocalAndMinIO(t *testing.T) {
 		Bucket:    "tgtg-media",
 		PublicURL: "https://cdn.example.com/tgtg-media",
 	})
+	if _, err := ms.PutObject(context.Background(), "first-fail.png", "image/png", tinyPNG); err == nil {
+		t.Fatal("expected error on transient 503 during bucket creation")
+	}
 	url, err := ms.PutObject(context.Background(), "test-img.png", "image/png", tinyPNG)
 	if err != nil {
-		t.Fatalf("MinIOMediaStore PutObject error: %v", err)
+		t.Fatalf("MinIOMediaStore PutObject retry error: %v", err)
 	}
-	if gotBucket != "/tgtg-media" || gotObj != "/tgtg-media/test-img.png" || !strings.HasPrefix(gotAuth, "AWS4-HMAC-SHA256 ") || url != "https://cdn.example.com/tgtg-media/test-img.png" {
-		t.Fatalf("unexpected MinIO interaction: bucket=%q obj=%q auth=%q url=%q", gotBucket, gotObj, gotAuth, url)
+	if bucketAttempts != 2 || gotBucket != "/tgtg-media" || gotObj != "/tgtg-media/test-img.png" || !strings.HasPrefix(gotAuth, "AWS4-HMAC-SHA256 ") || url != "https://cdn.example.com/tgtg-media/test-img.png" {
+		t.Fatalf("unexpected MinIO interaction: attempts=%d bucket=%q obj=%q auth=%q url=%q", bucketAttempts, gotBucket, gotObj, gotAuth, url)
 	}
 }

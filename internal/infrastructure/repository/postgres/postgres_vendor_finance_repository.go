@@ -388,6 +388,11 @@ func (r *vendorFinanceRepository) CreatePayoutRequest(ctx context.Context, vendo
 
 	var out *model.VendorPayoutRequest
 	err = pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		// Serialize concurrent payout requests for the same vendor to prevent double-withdrawal.
+		var lockedVendorID int64
+		if err := tx.QueryRow(ctx, `SELECT id FROM vendors WHERE id = $1 FOR UPDATE`, vendorID).Scan(&lockedVendorID); err != nil {
+			return fmt.Errorf("lock vendor for payout: %w", err)
+		}
 		ov, err := r.loadOverview(ctx, tx, vendorID, storeID)
 		if err != nil {
 			return err
