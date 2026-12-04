@@ -164,6 +164,9 @@ func New(
 		customer.Use(authMW.Authenticate(), authMW.RequireRoles(enum.RoleCustomer))
 		customer.GET("/profile", h.Profile.GetProfile)
 		customer.PATCH("/profile", h.Profile.UpdateProfile)
+		customer.GET("/location", h.Profile.GetLocation)
+		customer.PUT("/location", h.Profile.UpdateLocation)
+		customer.PATCH("/location", h.Profile.UpdateLocation)
 	}
 
 	// Any signed-in user may list their own orders: a vendor or admin can

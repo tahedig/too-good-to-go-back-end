@@ -3,6 +3,7 @@ package router_test
 import (
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -151,5 +152,57 @@ func TestCustomerProfileDisplayNameRuneBoundaries(t *testing.T) {
 				t.Fatalf("101-rune PATCH changed stored profile: got %+v, want original empty name", profile)
 			}
 		})
+	}
+}
+
+func TestCustomerLocationEndpointsAndProfileSync(t *testing.T) {
+	e := newRBACEnv(t)
+	customer := e.login(t, rbacCustomerPhone)
+	auth := "Bearer " + customer.AccessToken
+
+	req := httptest.NewRequest(http.MethodPut, "/customer/location", strings.NewReader(`{"location_name":"تهران، ولیعصر","latitude":35.7219,"longitude":51.3347}`))
+	req.Header.Set("Authorization", auth)
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	e.r.ServeHTTP(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("PUT /customer/location: %d %s", w.Code, w.Body.String())
+	}
+	var loc dto.CustomerLocationResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &loc); err != nil {
+		t.Fatal(err)
+	}
+	if loc.LocationName != "تهران، ولیعصر" || loc.Latitude == nil || *loc.Latitude != 35.7219 {
+		t.Fatalf("unexpected location response: %+v", loc)
+	}
+
+	w = e.get("/customer/location", auth)
+	if w.Code != http.StatusOK {
+		t.Fatalf("GET /customer/location: %d %s", w.Code, w.Body.String())
+	}
+
+	profile := getCustomerProfile(t, e, auth)
+	if profile.LocationName != "تهران، ولیعصر" || profile.Latitude == nil || *profile.Latitude != 35.7219 {
+		t.Fatalf("profile did not reflect location: %+v", profile)
+	}
+
+	// Updating only location via PATCH /customer/profile preserves display_name.
+	w = e.patch("/customer/profile", auth, `{"display_name":"لیلا علیزاده"}`)
+	if w.Code != http.StatusOK {
+		t.Fatalf("PATCH display_name: %d %s", w.Code, w.Body.String())
+	}
+	w = e.patch("/customer/profile", auth, `{"location_name":"تهران، تجریش"}`)
+	if w.Code != http.StatusOK {
+		t.Fatalf("PATCH location_name: %d %s", w.Code, w.Body.String())
+	}
+	profile = getCustomerProfile(t, e, auth)
+	if profile.DisplayName != "لیلا علیزاده" || profile.LocationName != "تهران، تجریش" {
+		t.Fatalf("PATCH /customer/profile did not preserve/update fields: %+v", profile)
+	}
+
+	// Invalid coordinates rejected.
+	w = e.patch("/customer/location", auth, `{"location_name":"تهران","latitude":95,"longitude":51}`)
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for invalid latitude, got %d %s", w.Code, w.Body.String())
 	}
 }
