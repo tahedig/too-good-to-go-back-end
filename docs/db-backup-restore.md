@@ -52,8 +52,9 @@ Restore to `tgtg_restore_*` first, inspect it, then switch the app's `DB_URL` to
 `make db-backup-test` (`scripts/db/test_backup_restore.sh`) starts a throw-away PostgreSQL, applies `migrations/*.up.sql`, loads representative data (users incl. Persian names and quotes, roles, user_roles, otp_codes), then asserts: backup perms 0700/0600; restore verified; Persian data intact; constraints enforced; active DB untouched; restore onto active/protected/non-restore names refused; corrupt file rejected; manifest drift caught; retention prunes old files but keeps the minimum; loose config rejected. Last run: **all checks passed** on PostgreSQL 16.
 
 ## Notes / limits
-- `CHECKSUM_TABLES` defaults to the 4 current tables; add new tables as migrations land (row counts are checked for every table automatically).
+- `CHECKSUM_TABLES` defaults to the core schema tables (`roles`, `users`, `user_roles`, `otp_codes`, `stores`, `offers`, `orders`, `order_items`, `payments`, `vendor_subscriptions`, `payout_requests`); add new tables as migrations land (row counts are checked for every table automatically).
 - Redis (OTP/rate-limit data) is not covered; it is ephemeral by design.
+- Uploaded vendor media lives on local disk in the MinIO `/data` volume (`staging-backend-miniodata` / `miniodata`) or `MEDIA_LOCAL_DIR`; include that directory in host/off-host volume snapshots alongside PostgreSQL dumps.
 - Monitor `LAST_BACKUP_SUCCESS` in `BACKUP_DIR` or the systemd unit result and alert if older than 26h.
 - Restore drills read the backup as `tgtg-backup`; if the restore server differs, set `RESTORE_PGHOST` and add its entry to `.pgpass`.
 - If `BACKUP_GPG_RECIPIENT` is enabled, `tgtg-db-restore-verify.service` must run on a host that has the corresponding GPG private key to decrypt backups before verifying them.
