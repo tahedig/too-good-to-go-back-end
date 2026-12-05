@@ -50,6 +50,18 @@ type Config struct {
 	AuthRateLimit  int
 	AuthRateWindow time.Duration
 
+	// LocationRateLimit requests per LocationRateWindow are allowed per client IP
+	// on the public /locations endpoints.
+	LocationRateLimit  int
+	LocationRateWindow time.Duration
+
+	// GeocodingProvider selects the location lookup backend ("local", "neshan",
+	// or "nominatim"). Defaults to "local".
+	GeocodingProvider string
+	NeshanAPIKey      string
+	GeocodingBaseURL  string
+	GeocodingTimeout  time.Duration
+
 	// RedisURL (redis://[:password@]host:port/db) stores OTPs and rate-limit
 	// counters. Required outside development; when empty in development
 	// they are kept in process memory.
@@ -139,6 +151,12 @@ func LoadConfig() (*Config, error) {
 		FerzzAccessToken:    p.string("FERZZ_ACCESS_TOKEN", ""),
 		AuthRateLimit:       p.intRange("AUTH_RATE_LIMIT", 20, 1, 10000),
 		AuthRateWindow:      p.duration("AUTH_RATE_WINDOW", time.Minute),
+		LocationRateLimit:   p.intRange("LOCATION_RATE_LIMIT", 60, 1, 10000),
+		LocationRateWindow:  p.duration("LOCATION_RATE_WINDOW", time.Minute),
+		GeocodingProvider:   p.oneOf("GEOCODING_PROVIDER", GeocodingProviderLocal, GeocodingProviderLocal, GeocodingProviderNeshan, GeocodingProviderNominatim),
+		NeshanAPIKey:        p.string("NESHAN_API_KEY", ""),
+		GeocodingBaseURL:    p.string("GEOCODING_BASE_URL", ""),
+		GeocodingTimeout:    p.duration("GEOCODING_TIMEOUT", 5*time.Second),
 		RedisURL:            p.string("REDIS_URL", ""),
 		RedisKeyPrefix:      p.string("REDIS_KEY_PREFIX", "tgtg:"),
 		DatabaseURL:         p.string("DATABASE_URL", ""),
@@ -184,6 +202,9 @@ func LoadConfig() (*Config, error) {
 		if cfg.OTPExposeCode {
 			p.errs = append(p.errs, errors.New("OTP_EXPOSE_CODE must not be enabled when SMS_PROVIDER=ferzz"))
 		}
+	}
+	if cfg.GeocodingProvider == GeocodingProviderNeshan && cfg.NeshanAPIKey == "" {
+		p.errs = append(p.errs, errors.New("NESHAN_API_KEY is required when GEOCODING_PROVIDER=neshan"))
 	}
 
 	if err := errors.Join(p.errs...); err != nil {

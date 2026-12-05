@@ -18,6 +18,10 @@ const (
 	SMSProviderFake  = "fake"
 	SMSProviderFerzz = "ferzz"
 
+	GeocodingProviderLocal     = "local"
+	GeocodingProviderNeshan    = "neshan"
+	GeocodingProviderNominatim = "nominatim"
+
 	// DevFrontendOrigin is the Vite dev server, allowed by CORS in
 	// development when CORS_ALLOWED_ORIGINS is unset.
 	DevFrontendOrigin = "http://localhost:5173"
