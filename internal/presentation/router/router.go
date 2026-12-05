@@ -33,6 +33,7 @@ type Handlers struct {
 	Order        handlerinterface.OrderHandler
 	Reservation  handlerinterface.ReservationHandler
 	Profile      handlerinterface.ProfileHandler
+	Location     handlerinterface.LocationHandler
 	// VendorApproval serves the admin panel's store review (/admin/vendors).
 	VendorApproval handlerinterface.VendorApprovalHandler
 	// VendorDashboard serves the authenticated vendor's dashboard (/vendor/dashboard).
@@ -143,6 +144,15 @@ func New(
 		apiV1Vendor.Use(h.UserAuth.Optional())
 	}
 	mountVendorRoutes(apiV1Vendor, h)
+
+	if h.Location != nil {
+		locations := r.Group("/locations")
+		if limiter != nil && cfg.LocationRateLimit > 0 && cfg.LocationRateWindow > 0 {
+			locations.Use(middleware.RateLimit(limiter, "locations", cfg.LocationRateLimit, cfg.LocationRateWindow, log))
+		}
+		locations.GET("/reverse-geocode", h.Location.ReverseGeocode)
+		locations.GET("/search", h.Location.Search)
+	}
 
 	if h.Profile != nil {
 		customer := r.Group("/customer")

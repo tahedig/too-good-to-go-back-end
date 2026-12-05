@@ -17,6 +17,7 @@ import (
 	"github.com/tahedig/too-good-to-go/backend/internal/bootstrap"
 	"github.com/tahedig/too-good-to-go/backend/internal/domain/enum"
 	"github.com/tahedig/too-good-to-go/backend/internal/domain/repository"
+	"github.com/tahedig/too-good-to-go/backend/internal/infrastructure/geocoding"
 	"github.com/tahedig/too-good-to-go/backend/internal/infrastructure/repository/memory"
 	"github.com/tahedig/too-good-to-go/backend/internal/infrastructure/repository/postgres"
 	"github.com/tahedig/too-good-to-go/backend/internal/infrastructure/repository/postgres/driver"
@@ -351,6 +352,17 @@ func provideProfileService(users repository.UserRepository) serviceinterface.Pro
 	return service.NewProfileService(users)
 }
 
+func provideLocationLookupProvider(cfg *bootstrap.Config) serviceinterface.LocationLookupProvider {
+	switch cfg.GeocodingProvider {
+	case bootstrap.GeocodingProviderNeshan:
+		return geocoding.NewNeshanProvider(cfg.NeshanAPIKey, cfg.GeocodingBaseURL, cfg.GeocodingTimeout)
+	case bootstrap.GeocodingProviderNominatim:
+		return geocoding.NewNominatimProvider(cfg.GeocodingBaseURL, cfg.GeocodingTimeout)
+	default:
+		return geocoding.NewLocalProvider()
+	}
+}
+
 func provideHandlers(
 	health handlerinterface.HealthHandler,
 	auth handlerinterface.AuthHandler,
@@ -358,6 +370,7 @@ func provideHandlers(
 	userAuth middlewareinterface.UserAuth,
 	protected handlerinterface.ProtectedHandler,
 	profile handlerinterface.ProfileHandler,
+	location handlerinterface.LocationHandler,
 	order handlerinterface.OrderHandler,
 	reservation handlerinterface.ReservationHandler,
 	vendorApproval handlerinterface.VendorApprovalHandler,
@@ -381,6 +394,7 @@ func provideHandlers(
 		UserAuth:             userAuth,
 		Protected:            protected,
 		Profile:              profile,
+		Location:             location,
 		Order:                order,
 		Reservation:          reservation,
 		VendorApproval:       vendorApproval,
