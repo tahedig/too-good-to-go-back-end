@@ -68,6 +68,45 @@ func TestOTPAndRedisRules(t *testing.T) {
 	}
 }
 
+func TestFerzzOTPExposureRules(t *testing.T) {
+	t.Chdir(t.TempDir())
+	t.Setenv("JWT_SECRET", strings.Repeat("s", 32))
+	t.Setenv("DATABASE_URL", "postgres://app:app@localhost:5432/tgtg")
+	t.Setenv("REDIS_URL", "redis://localhost:6379/0")
+	t.Setenv("SMS_PROVIDER", SMSProviderFerzz)
+	t.Setenv("FERZZ_ACCESS_TOKEN", "test-token")
+
+	for _, tc := range []struct {
+		name, env, expose, phones, wantError string
+	}{
+		{"staging test phone", EnvStaging, "true", "09000000001", ""},
+		{"staging empty list", EnvStaging, "true", ",", "OTP_EXPOSE_CODE_PHONES"},
+		{"staging invalid phone", EnvStaging, "true", "invalid", "OTP_EXPOSE_CODE_PHONES"},
+		{"development", EnvDevelopment, "true", "09000000001", "APP_ENV=staging"},
+		{"production exposure", EnvProduction, "true", "09000000001", "OTP_EXPOSE_CODE"},
+		{"production SMS only", EnvProduction, "false", "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("APP_ENV", tc.env)
+			t.Setenv("OTP_EXPOSE_CODE", tc.expose)
+			t.Setenv("OTP_EXPOSE_CODE_PHONES", tc.phones)
+			cfg, err := LoadConfig()
+			if tc.wantError != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantError) {
+					t.Fatalf("expected error mentioning %q, got %v", tc.wantError, err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.phones != "" && strings.Join(cfg.OTPExposeCodePhones, ",") != "+989000000001" {
+				t.Fatalf("expected normalized test phone, got %v", cfg.OTPExposeCodePhones)
+			}
+		})
+	}
+}
+
 func TestJWTSecretRules(t *testing.T) {
 	t.Chdir(t.TempDir())
 	for _, k := range []string{"APP_ENV", "JWT_SECRET", "JWT_ISSUER", "ADMIN_PHONES"} {

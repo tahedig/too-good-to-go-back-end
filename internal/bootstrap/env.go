@@ -38,12 +38,12 @@ type Config struct {
 	OTPMaxAttempts int
 	// OTPResendCooldown is the minimum gap between two codes for one phone.
 	OTPResendCooldown time.Duration
-	// OTPExposeCode returns the generated code in the /auth/otp/request
-	// response so the flow can be tested end to end while SMS delivery is
-	// faked. Refused in production or with a real SMS provider.
-	OTPExposeCode    bool
-	SMSProvider      string
-	FerzzAccessToken string
+	// OTPExposeCode enables debug responses outside production. With Ferzz it
+	// is limited to staging and the configured test phones (E.164).
+	OTPExposeCode       bool
+	OTPExposeCodePhones []string
+	SMSProvider         string
+	FerzzAccessToken    string
 
 	// AuthRateLimit requests per AuthRateWindow are allowed per client IP on
 	// the /auth/otp endpoints.
@@ -147,6 +147,7 @@ func LoadConfig() (*Config, error) {
 		OTPMaxAttempts:      p.intRange("OTP_MAX_ATTEMPTS", 5, 1, 20),
 		OTPResendCooldown:   p.duration("OTP_RESEND_COOLDOWN", time.Minute),
 		OTPExposeCode:       p.bool("OTP_EXPOSE_CODE", false),
+		OTPExposeCodePhones: p.phones("OTP_EXPOSE_CODE_PHONES"),
 		SMSProvider:         p.oneOf("SMS_PROVIDER", SMSProviderFake, SMSProviderFake, SMSProviderFerzz),
 		FerzzAccessToken:    p.string("FERZZ_ACCESS_TOKEN", ""),
 		AuthRateLimit:       p.intRange("AUTH_RATE_LIMIT", 20, 1, 10000),
@@ -199,8 +200,11 @@ func LoadConfig() (*Config, error) {
 		if cfg.FerzzAccessToken == "" {
 			p.errs = append(p.errs, errors.New("FERZZ_ACCESS_TOKEN is required when SMS_PROVIDER=ferzz"))
 		}
-		if cfg.OTPExposeCode {
-			p.errs = append(p.errs, errors.New("OTP_EXPOSE_CODE must not be enabled when SMS_PROVIDER=ferzz"))
+		if cfg.OTPExposeCode && cfg.AppEnv != EnvStaging && !cfg.IsProduction() {
+			p.errs = append(p.errs, errors.New("OTP_EXPOSE_CODE with SMS_PROVIDER=ferzz requires APP_ENV=staging"))
+		}
+		if cfg.OTPExposeCode && cfg.AppEnv == EnvStaging && len(cfg.OTPExposeCodePhones) == 0 {
+			p.errs = append(p.errs, errors.New("OTP_EXPOSE_CODE_PHONES is required when exposing Ferzz codes in staging"))
 		}
 	}
 	if cfg.GeocodingProvider == GeocodingProviderNeshan && cfg.NeshanAPIKey == "" {

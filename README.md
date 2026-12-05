@@ -67,7 +67,8 @@ go build -ldflags "-X main.version=v0.1.0" -o bin/api ./cmd/api
 | `OTP_TTL` | `5m` | OTP lifetime |
 | `OTP_MAX_ATTEMPTS` | `5` | Verification attempts per OTP (1-20) |
 | `OTP_RESEND_COOLDOWN` | `1m` | Minimum time between two codes for the same phone |
-| `OTP_EXPOSE_CODE` | `false` | Return the code as `debug_code` with fake SMS outside production. Local Docker Compose defaults to `true` |
+| `OTP_EXPOSE_CODE` | `false` | Enable `debug_code` with fake SMS outside production or for listed Ferzz test numbers in staging. Local Docker Compose defaults to `true` |
+| `OTP_EXPOSE_CODE_PHONES` | (none) | Comma-separated test numbers required when exposing Ferzz codes in staging |
 | `SMS_PROVIDER` | `fake` | Use `fake` for the local sandbox or `ferzz` for real OTP SMS |
 | `FERZZ_ACCESS_TOKEN` | (none) | Required when `SMS_PROVIDER=ferzz` |
 | `AUTH_RATE_LIMIT` | `20` | Requests per client IP per window on `/auth/otp/*` |
@@ -158,6 +159,12 @@ and expiry to `OTP_LENGTH` and `OTP_TTL`, then set `SMS_PROVIDER=ferzz`,
 `FERZZ_ACCESS_TOKEN`, and `OTP_EXPOSE_CODE=false` in the backend environment.
 Test delivery to your own number through `POST /auth/otp/request`, then submit
 the received code to `POST /auth/otp/verify`.
+
+In staging, set `OTP_EXPOSE_CODE=true` and list dedicated test account numbers
+in `OTP_EXPOSE_CODE_PHONES` to receive `debug_code` after a successful Ferzz
+send for those numbers. Requests for other numbers still send an SMS. Anyone
+who can reach the staging API can sign in as a listed test account, so keep
+administrator and real user numbers out of this list.
 
 ## Health endpoint
 
@@ -491,7 +498,7 @@ What it seeds:
 
 ### Accessing demo accounts safely
 
-Authentication is passwordless OTP + JWT. In local development and staging (never production), set `OTP_EXPOSE_CODE=true` in `.env` so `POST /auth/otp/request` returns `debug_code`:
+Authentication is passwordless OTP + JWT. With fake SMS in local development and staging, set `OTP_EXPOSE_CODE=true` in `.env` so `POST /auth/otp/request` returns `debug_code`:
 
 1. Request an OTP for a configured demo phone (`POST /auth/otp/request` with `{"phone": "<demo_phone>"}`).
 2. Verify using the returned `debug_code` (`POST /auth/otp/verify` with `{"phone": "<demo_phone>", "code": "<debug_code>"}`) to obtain a role-scoped `access_token`.
