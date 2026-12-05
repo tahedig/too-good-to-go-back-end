@@ -110,12 +110,18 @@ func provideAuthService(
 	store *storage,
 	smsSender serviceinterface.SMSSender,
 ) serviceinterface.AuthService {
+	var exposeCodePhones []string
+	if cfg.SMSProvider == bootstrap.SMSProviderFerzz && cfg.AppEnv == bootstrap.EnvStaging && cfg.OTPExposeCode {
+		exposeCodePhones = cfg.OTPExposeCodePhones
+	}
+
 	return service.NewAuthService(store.otps, smsSender, service.OTPConfig{
-		Length:         cfg.OTPLength,
-		TTL:            cfg.OTPTTL,
-		MaxAttempts:    cfg.OTPMaxAttempts,
-		ResendCooldown: cfg.OTPResendCooldown,
-		ExposeCode:     cfg.OTPExposeCode,
+		Length:           cfg.OTPLength,
+		TTL:              cfg.OTPTTL,
+		MaxAttempts:      cfg.OTPMaxAttempts,
+		ResendCooldown:   cfg.OTPResendCooldown,
+		ExposeCode:       cfg.OTPExposeCode && !cfg.IsProduction() && cfg.SMSProvider != bootstrap.SMSProviderFerzz,
+		ExposeCodePhones: exposeCodePhones,
 	}, log)
 }
 

@@ -1,6 +1,7 @@
 package injector
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"log/slog"
@@ -13,6 +14,8 @@ import (
 	"github.com/alicebob/miniredis/v2"
 
 	"github.com/tahedig/too-good-to-go/backend/internal/bootstrap"
+	"github.com/tahedig/too-good-to-go/backend/internal/infrastructure/repository/memory"
+	"github.com/tahedig/too-good-to-go/backend/internal/infrastructure/sms"
 )
 
 func testConfig() *bootstrap.Config {
@@ -57,6 +60,42 @@ func TestInitializeAppInMemory(t *testing.T) {
 		strings.NewReader(`{"phone":"09123456789"}`)))
 	if w.Code != http.StatusOK {
 		t.Fatalf("otp request through the wired app: %d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestFerzzStagingDebugCodeOnlyForConfiguredPhone(t *testing.T) {
+	for _, tc := range []struct {
+		name, env, phone string
+		expose, wantCode bool
+	}{
+		{"listed", bootstrap.EnvStaging, "09000000001", true, true},
+		{"unlisted", bootstrap.EnvStaging, "09000000006", true, false},
+		{"disabled", bootstrap.EnvStaging, "09000000001", false, false},
+		{"production", bootstrap.EnvProduction, "09000000001", true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := testConfig()
+			cfg.AppEnv = tc.env
+			cfg.SMSProvider = bootstrap.SMSProviderFerzz
+			cfg.OTPExposeCode = tc.expose
+			cfg.OTPExposeCodePhones = []string{"+989000000001"}
+			sender := sms.NewFakeSender(discard, false)
+			auth := provideAuthService(cfg, discard, &storage{otps: memory.NewOTPRepository()}, sender)
+			res, err := auth.RequestOTP(context.Background(), tc.phone)
+			if err != nil {
+				t.Fatal(err)
+			}
+			sent := sender.Sent()
+			if len(sent) != 1 || sent[0].Phone != res.Phone {
+				t.Fatalf("expected one SMS to %s, got %d", res.Phone, len(sent))
+			}
+			if (res.DebugCode != "") != tc.wantCode {
+				t.Fatalf("debug code present = %t, want %t", res.DebugCode != "", tc.wantCode)
+			}
+			if tc.wantCode && !strings.Contains(sent[0].Body, res.DebugCode) {
+				t.Fatal("debug code differs from the SMS code")
+			}
+		})
 	}
 }
 

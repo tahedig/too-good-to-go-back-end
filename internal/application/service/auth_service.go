@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 
@@ -24,9 +25,10 @@ type OTPConfig struct {
 	// ResendCooldown is the minimum time between two codes for the same
 	// phone. It limits SMS cost and abuse; zero disables it.
 	ResendCooldown time.Duration
-	// ExposeCode returns the plain code to the caller. Only for testing
-	// without real SMS delivery; config refuses it in production.
+	// ExposeCode returns the plain code with fake SMS during testing.
 	ExposeCode bool
+	// ExposeCodePhones enables debug responses for specific E.164 test phones.
+	ExposeCodePhones []string
 }
 
 type authService struct {
@@ -92,7 +94,7 @@ func (s *authService) RequestOTP(ctx context.Context, rawPhone string) (*service
 
 	logger.FromContext(ctx, s.log).Info("otp requested", "phone", validation.MaskPhone(phone))
 	res := &serviceinterface.OTPRequestResult{Phone: phone, TTL: s.cfg.TTL}
-	if s.cfg.ExposeCode {
+	if s.cfg.ExposeCode || slices.Contains(s.cfg.ExposeCodePhones, phone) {
 		res.DebugCode = code
 	}
 	return res, nil
