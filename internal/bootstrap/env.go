@@ -113,6 +113,14 @@ type Config struct {
 	EmbeddingModel    string
 	EmbeddingTimeout  time.Duration
 	EmbeddingCacheTTL time.Duration
+
+	// Sentry error monitoring configuration. When SentryDSN is empty, Sentry
+	// operates as a no-op so development and tests do not require a DSN.
+	SentryDSN              string
+	SentryEnvironment      string
+	SentryTracesSampleRate float64
+	SentryDebug            bool
+	SentrySendDefaultPII   bool
 }
 
 // Addr returns the host:port the HTTP server listens on.
@@ -132,56 +140,64 @@ func LoadConfig() (*Config, error) {
 
 	p := &envParser{}
 	cfg := &Config{
-		AppEnv:              p.oneOf("APP_ENV", EnvDevelopment, EnvDevelopment, EnvStaging, EnvProduction),
-		HTTPHost:            p.string("HTTP_HOST", ""),
-		HTTPPort:            p.port("HTTP_PORT", 8080),
-		HTTPReadTimeout:     p.duration("HTTP_READ_TIMEOUT", 10*time.Second),
-		HTTPWriteTimeout:    p.duration("HTTP_WRITE_TIMEOUT", 15*time.Second),
-		HTTPIdleTimeout:     p.duration("HTTP_IDLE_TIMEOUT", 60*time.Second),
-		HTTPShutdownTimeout: p.duration("HTTP_SHUTDOWN_TIMEOUT", 10*time.Second),
-		HTTPMaxBodyBytes:    int64(p.intRange("HTTP_MAX_BODY_BYTES", 1<<20, 1<<10, 64<<20)),
-		HealthCheckTimeout:  p.duration("HEALTH_CHECK_TIMEOUT", 2*time.Second),
-		LogLevel:            p.oneOf("LOG_LEVEL", "info", "debug", "info", "warn", "error"),
-		OTPLength:           p.intRange("OTP_LENGTH", 6, 4, 8),
-		OTPTTL:              p.duration("OTP_TTL", 5*time.Minute),
-		OTPMaxAttempts:      p.intRange("OTP_MAX_ATTEMPTS", 5, 1, 20),
-		OTPResendCooldown:   p.duration("OTP_RESEND_COOLDOWN", time.Minute),
-		OTPExposeCode:       p.bool("OTP_EXPOSE_CODE", false),
-		OTPExposeCodePhones: p.phones("OTP_EXPOSE_CODE_PHONES"),
-		SMSProvider:         p.oneOf("SMS_PROVIDER", SMSProviderFake, SMSProviderFake, SMSProviderFerzz),
-		FerzzAccessToken:    p.string("FERZZ_ACCESS_TOKEN", ""),
-		AuthRateLimit:       p.intRange("AUTH_RATE_LIMIT", 20, 1, 10000),
-		AuthRateWindow:      p.duration("AUTH_RATE_WINDOW", time.Minute),
-		LocationRateLimit:   p.intRange("LOCATION_RATE_LIMIT", 60, 1, 10000),
-		LocationRateWindow:  p.duration("LOCATION_RATE_WINDOW", time.Minute),
-		GeocodingProvider:   p.oneOf("GEOCODING_PROVIDER", GeocodingProviderLocal, GeocodingProviderLocal, GeocodingProviderNeshan, GeocodingProviderNominatim),
-		NeshanAPIKey:        p.string("NESHAN_API_KEY", ""),
-		GeocodingBaseURL:    p.string("GEOCODING_BASE_URL", ""),
-		GeocodingTimeout:    p.duration("GEOCODING_TIMEOUT", 5*time.Second),
-		RedisURL:            p.string("REDIS_URL", ""),
-		RedisKeyPrefix:      p.string("REDIS_KEY_PREFIX", "tgtg:"),
-		DatabaseURL:         p.string("DATABASE_URL", ""),
-		JWTSecret:           p.string("JWT_SECRET", ""),
-		JWTIssuer:           p.string("JWT_ISSUER", AppName),
-		JWTAccessTTL:        p.duration("JWT_ACCESS_TTL", time.Hour),
-		AdminPhones:         p.phones("ADMIN_PHONES"),
-		VendorPhones:        p.phones("VENDOR_PHONES"),
-		TrustedProxies:      p.list("TRUSTED_PROXIES"),
-		CORSAllowedOrigins:  p.origins("CORS_ALLOWED_ORIGINS"),
-		MinIOEndpoint:       p.string("MINIO_ENDPOINT", ""),
-		MinIOAccessKey:      p.string("MINIO_ACCESS_KEY", ""),
-		MinIOSecretKey:      p.string("MINIO_SECRET_KEY", ""),
-		MinIOBucket:         p.string("MINIO_BUCKET", "tgtg-media"),
-		MinIOPublicURL:      p.string("MINIO_PUBLIC_URL", ""),
-		MinIOUseSSL:         p.bool("MINIO_USE_SSL", false),
-		MediaLocalDir:       p.string("MEDIA_LOCAL_DIR", "./uploads"),
-		MediaMaxBytes:       int64(p.intRange("MEDIA_MAX_BYTES", 5<<20, 1<<10, 20<<20)),
-		EmbeddingProvider:   p.oneOf("EMBEDDING_PROVIDER", "none", "none", "openai", "gemini", "ollama"),
-		EmbeddingAPIKey:     p.string("EMBEDDING_API_KEY", ""),
-		EmbeddingBaseURL:    p.string("EMBEDDING_BASE_URL", ""),
-		EmbeddingModel:      p.string("EMBEDDING_MODEL", ""),
-		EmbeddingTimeout:    p.duration("EMBEDDING_TIMEOUT", 3*time.Second),
-		EmbeddingCacheTTL:   p.duration("EMBEDDING_CACHE_TTL", 24*time.Hour),
+		AppEnv:                 p.oneOf("APP_ENV", EnvDevelopment, EnvDevelopment, EnvStaging, EnvProduction),
+		HTTPHost:               p.string("HTTP_HOST", ""),
+		HTTPPort:               p.port("HTTP_PORT", 8080),
+		HTTPReadTimeout:        p.duration("HTTP_READ_TIMEOUT", 10*time.Second),
+		HTTPWriteTimeout:       p.duration("HTTP_WRITE_TIMEOUT", 15*time.Second),
+		HTTPIdleTimeout:        p.duration("HTTP_IDLE_TIMEOUT", 60*time.Second),
+		HTTPShutdownTimeout:    p.duration("HTTP_SHUTDOWN_TIMEOUT", 10*time.Second),
+		HTTPMaxBodyBytes:       int64(p.intRange("HTTP_MAX_BODY_BYTES", 1<<20, 1<<10, 64<<20)),
+		HealthCheckTimeout:     p.duration("HEALTH_CHECK_TIMEOUT", 2*time.Second),
+		LogLevel:               p.oneOf("LOG_LEVEL", "info", "debug", "info", "warn", "error"),
+		OTPLength:              p.intRange("OTP_LENGTH", 6, 4, 8),
+		OTPTTL:                 p.duration("OTP_TTL", 5*time.Minute),
+		OTPMaxAttempts:         p.intRange("OTP_MAX_ATTEMPTS", 5, 1, 20),
+		OTPResendCooldown:      p.duration("OTP_RESEND_COOLDOWN", time.Minute),
+		OTPExposeCode:          p.bool("OTP_EXPOSE_CODE", false),
+		OTPExposeCodePhones:    p.phones("OTP_EXPOSE_CODE_PHONES"),
+		SMSProvider:            p.oneOf("SMS_PROVIDER", SMSProviderFake, SMSProviderFake, SMSProviderFerzz),
+		FerzzAccessToken:       p.string("FERZZ_ACCESS_TOKEN", ""),
+		AuthRateLimit:          p.intRange("AUTH_RATE_LIMIT", 20, 1, 10000),
+		AuthRateWindow:         p.duration("AUTH_RATE_WINDOW", time.Minute),
+		LocationRateLimit:      p.intRange("LOCATION_RATE_LIMIT", 60, 1, 10000),
+		LocationRateWindow:     p.duration("LOCATION_RATE_WINDOW", time.Minute),
+		GeocodingProvider:      p.oneOf("GEOCODING_PROVIDER", GeocodingProviderLocal, GeocodingProviderLocal, GeocodingProviderNeshan, GeocodingProviderNominatim),
+		NeshanAPIKey:           p.string("NESHAN_API_KEY", ""),
+		GeocodingBaseURL:       p.string("GEOCODING_BASE_URL", ""),
+		GeocodingTimeout:       p.duration("GEOCODING_TIMEOUT", 5*time.Second),
+		RedisURL:               p.string("REDIS_URL", ""),
+		RedisKeyPrefix:         p.string("REDIS_KEY_PREFIX", "tgtg:"),
+		DatabaseURL:            p.string("DATABASE_URL", ""),
+		JWTSecret:              p.string("JWT_SECRET", ""),
+		JWTIssuer:              p.string("JWT_ISSUER", AppName),
+		JWTAccessTTL:           p.duration("JWT_ACCESS_TTL", time.Hour),
+		AdminPhones:            p.phones("ADMIN_PHONES"),
+		VendorPhones:           p.phones("VENDOR_PHONES"),
+		TrustedProxies:         p.list("TRUSTED_PROXIES"),
+		CORSAllowedOrigins:     p.origins("CORS_ALLOWED_ORIGINS"),
+		MinIOEndpoint:          p.string("MINIO_ENDPOINT", ""),
+		MinIOAccessKey:         p.string("MINIO_ACCESS_KEY", ""),
+		MinIOSecretKey:         p.string("MINIO_SECRET_KEY", ""),
+		MinIOBucket:            p.string("MINIO_BUCKET", "tgtg-media"),
+		MinIOPublicURL:         p.string("MINIO_PUBLIC_URL", ""),
+		MinIOUseSSL:            p.bool("MINIO_USE_SSL", false),
+		MediaLocalDir:          p.string("MEDIA_LOCAL_DIR", "./uploads"),
+		MediaMaxBytes:          int64(p.intRange("MEDIA_MAX_BYTES", 5<<20, 1<<10, 20<<20)),
+		EmbeddingProvider:      p.oneOf("EMBEDDING_PROVIDER", "none", "none", "openai", "gemini", "ollama"),
+		EmbeddingAPIKey:        p.string("EMBEDDING_API_KEY", ""),
+		EmbeddingBaseURL:       p.string("EMBEDDING_BASE_URL", ""),
+		EmbeddingModel:         p.string("EMBEDDING_MODEL", ""),
+		EmbeddingTimeout:       p.duration("EMBEDDING_TIMEOUT", 3*time.Second),
+		EmbeddingCacheTTL:      p.duration("EMBEDDING_CACHE_TTL", 24*time.Hour),
+		SentryDSN:              p.string("SENTRY_DSN", ""),
+		SentryEnvironment:      p.string("SENTRY_ENVIRONMENT", ""),
+		SentryTracesSampleRate: p.floatRange("SENTRY_TRACES_SAMPLE_RATE", 0, 0, 1),
+		SentryDebug:            p.bool("SENTRY_DEBUG", false),
+		SentrySendDefaultPII:   p.bool("SENTRY_SEND_DEFAULT_PII", false),
+	}
+	if cfg.SentryEnvironment == "" {
+		cfg.SentryEnvironment = cfg.AppEnv
 	}
 	if cfg.CORSAllowedOrigins == nil && cfg.AppEnv == EnvDevelopment {
 		cfg.CORSAllowedOrigins = []string{DevFrontendOrigin}
@@ -315,6 +331,19 @@ func (p *envParser) intRange(key string, def, lo, hi int) int {
 	n, err := strconv.Atoi(raw)
 	if err != nil || n < lo || n > hi {
 		p.errs = append(p.errs, fmt.Errorf("%s=%q must be a number between %d and %d", key, raw, lo, hi))
+		return def
+	}
+	return n
+}
+
+func (p *envParser) floatRange(key string, def, lo, hi float64) float64 {
+	raw := p.string(key, "")
+	if raw == "" {
+		return def
+	}
+	n, err := strconv.ParseFloat(raw, 64)
+	if err != nil || n < lo || n > hi {
+		p.errs = append(p.errs, fmt.Errorf("%s=%q must be a number between %g and %g", key, raw, lo, hi))
 		return def
 	}
 	return n

@@ -8,6 +8,8 @@ import (
 	"runtime/debug"
 	"strconv"
 
+	"github.com/getsentry/sentry-go"
+	sentrygin "github.com/getsentry/sentry-go/gin"
 	"github.com/gin-gonic/gin"
 
 	"github.com/tahedig/too-good-to-go/backend/internal/application/dto"
@@ -34,11 +36,12 @@ func (h *errorHandler) Handle() gin.HandlerFunc {
 		}
 		err := c.Errors.Last().Err
 		if c.Writer.Written() {
-			// A handler already wrote a body; we can only log.
+			// A handler already wrote a body; we can only log and report 5xx errors.
 			logger.FromContext(c.Request.Context(), h.log).Error("error after response was written", "error", err.Error())
+			captureSentryIfInternal(c, err)
 			return
 		}
-		h.write(c, err)
+		h.write(c, err, true)
 	}
 }
 
@@ -59,7 +62,8 @@ func (h *errorHandler) Recover() gin.HandlerFunc {
 				c.Abort()
 				return
 			}
-			h.write(c, exception.NewInternalServer(fmt.Errorf("panic: %v", rec)))
+			// sentrygin (with Repanic: true) already captured the panic; avoid double reporting.
+			h.write(c, exception.NewInternalServer(fmt.Errorf("panic: %v", rec)), false)
 		}()
 		c.Next()
 	}
@@ -77,7 +81,7 @@ func (h *errorHandler) MethodNotAllowed() gin.HandlerFunc {
 	}
 }
 
-func (h *errorHandler) write(c *gin.Context, err error) {
+func (h *errorHandler) write(c *gin.Context, err error, reportSentry bool) {
 	var appErr exception.AppError
 	if !errors.As(err, &appErr) {
 		appErr = exception.NewInternalServer(err)
@@ -86,6 +90,9 @@ func (h *errorHandler) write(c *gin.Context, err error) {
 	if appErr.StatusCode() >= http.StatusInternalServerError {
 		logger.FromContext(c.Request.Context(), h.log).Error("request failed",
 			"status", appErr.StatusCode(), "code", appErr.Code(), "error", err.Error())
+		if reportSentry {
+			captureSentry(c, err)
+		}
 	}
 
 	var retryable exception.Retryable
@@ -100,5 +107,32 @@ func (h *errorHandler) write(c *gin.Context, err error) {
 			Details:   appErr.Details(),
 			RequestID: c.GetString(bootstrap.CtxKeyRequestID),
 		},
+	})
+}
+
+func captureSentryIfInternal(c *gin.Context, err error) {
+	var appErr exception.AppError
+	if errors.As(err, &appErr) && appErr.StatusCode() < http.StatusInternalServerError {
+		return
+	}
+	captureSentry(c, err)
+}
+
+func captureSentry(c *gin.Context, err error) {
+	hub := sentrygin.GetHubFromContext(c)
+	if hub == nil {
+		hub = sentry.CurrentHub().Clone()
+	}
+	hub.WithScope(func(scope *sentry.Scope) {
+		if reqID := c.GetString(bootstrap.CtxKeyRequestID); reqID != "" {
+			scope.SetTag("request_id", reqID)
+		}
+		if userID := c.GetString(bootstrap.CtxKeyUserID); userID != "" {
+			scope.SetUser(sentry.User{ID: userID})
+		}
+		if role := c.GetString(bootstrap.CtxKeyUserRole); role != "" {
+			scope.SetTag("user_role", role)
+		}
+		hub.CaptureException(err)
 	})
 }
