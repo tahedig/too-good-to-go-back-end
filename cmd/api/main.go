@@ -113,7 +113,9 @@ func initSentry(cfg *bootstrap.Config, version string, log *slog.Logger) error {
 		Release:          bootstrap.AppName + "@" + version,
 		TracesSampleRate: cfg.SentryTracesSampleRate,
 		Debug:            cfg.SentryDebug,
-		SendDefaultPII:   cfg.SentrySendDefaultPII,
+		DataCollection: &sentry.DataCollection{
+			UserInfo: sentry.Set(cfg.SentrySendDefaultPII),
+		},
 		AttachStacktrace: true,
 	})
 	if err != nil {
