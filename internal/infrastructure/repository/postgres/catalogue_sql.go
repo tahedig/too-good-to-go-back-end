@@ -19,25 +19,25 @@ const sqlCatalogueSearch = `WITH vec_candidates AS (
            fn_distance_m($10::float8, $11::float8, e.store_lat, e.store_lng) AS distance_m,
            (round(-(
                CASE
-                   WHEN $18::text IS NOT NULL AND fn_normalize_persian(e.title) = $18::text THEN 1.00
-                   WHEN $21::text IS NOT NULL AND fn_normalize_persian(e.title) ILIKE $21::text ESCAPE '\' THEN 0.75
-                   WHEN $1::text  IS NOT NULL AND (fn_normalize_persian(e.category_name) ILIKE $1::text ESCAPE '\' OR fn_normalize_persian(e.category_slug) ILIKE $1::text ESCAPE '\') THEN 0.55
-                   WHEN $1::text  IS NOT NULL AND fn_normalize_persian(e.store_name) ILIKE $1::text ESCAPE '\' THEN 0.45
+                   WHEN $18::text IS NOT NULL AND n.title = $18::text THEN 1.00
+                   WHEN $21::text IS NOT NULL AND n.title ILIKE $21::text ESCAPE '\' THEN 0.75
+                   WHEN $1::text  IS NOT NULL AND (n.category_name ILIKE $1::text ESCAPE '\' OR n.category_slug ILIKE $1::text ESCAPE '\') THEN 0.55
+                   WHEN $1::text  IS NOT NULL AND n.store_name ILIKE $1::text ESCAPE '\' THEN 0.45
                    WHEN $1::text  IS NOT NULL AND (
-                       fn_normalize_persian(e.title) ILIKE $1::text ESCAPE '\'
-                       OR fn_normalize_persian(COALESCE(e.description, '')) ILIKE $1::text ESCAPE '\'
-                       OR fn_normalize_persian(COALESCE(e.store_biography, '')) ILIKE $1::text ESCAPE '\'
+                       n.title ILIKE $1::text ESCAPE '\'
+                       OR n.description ILIKE $1::text ESCAPE '\'
+                       OR n.store_biography ILIKE $1::text ESCAPE '\'
                    ) THEN 0.30
                    ELSE 0.0
                END
                + CASE WHEN $18::text IS NOT NULL THEN
                    0.25 * GREATEST(
-                       word_similarity($18::text, fn_normalize_persian(e.title)),
-                       word_similarity($18::text, fn_normalize_persian(e.store_name)),
-                       word_similarity($18::text, fn_normalize_persian(e.category_name)),
-                       word_similarity($18::text, fn_normalize_persian(e.category_slug)),
-                       word_similarity($18::text, fn_normalize_persian(COALESCE(e.description, ''))),
-                       word_similarity($18::text, fn_normalize_persian(COALESCE(e.store_biography, '')))
+                       word_similarity($18::text, n.title),
+                       word_similarity($18::text, n.store_name),
+                       word_similarity($18::text, n.category_name),
+                       word_similarity($18::text, n.category_slug),
+                       word_similarity($18::text, n.description),
+                       word_similarity($18::text, n.store_biography)
                    )
                  ELSE 0.0 END
                + CASE WHEN vc.vec_sim IS NOT NULL THEN
@@ -45,21 +45,35 @@ const sqlCatalogueSearch = `WITH vec_candidates AS (
                  ELSE 0.0 END
            ) * 1000000))::bigint AS relevance_key
     FROM eligible_offers e
+    CROSS JOIN LATERAL (
+        SELECT fn_normalize_persian(e.title) AS title,
+               fn_normalize_persian(e.store_name) AS store_name,
+               fn_normalize_persian(e.category_name) AS category_name,
+               fn_normalize_persian(e.category_slug) AS category_slug,
+               fn_normalize_persian(COALESCE(e.description, '')) AS description,
+               fn_normalize_persian(COALESCE(e.store_biography, '')) AS store_biography
+    ) n
     LEFT JOIN vec_candidates vc ON vc.id = e.id
-    WHERE ($1::text  IS NULL
-           OR fn_normalize_persian(e.title) ILIKE $1::text ESCAPE '\'
-           OR fn_normalize_persian(e.store_name) ILIKE $1::text ESCAPE '\'
-           OR fn_normalize_persian(e.category_name) ILIKE $1::text ESCAPE '\'
-           OR fn_normalize_persian(e.category_slug) ILIKE $1::text ESCAPE '\'
-           OR fn_normalize_persian(COALESCE(e.description, '')) ILIKE $1::text ESCAPE '\'
-           OR fn_normalize_persian(COALESCE(e.store_biography, '')) ILIKE $1::text ESCAPE '\'
+    WHERE ($17::float8 IS NULL OR (
+               $10::float8 IS NOT NULL AND $11::float8 IS NOT NULL
+               AND e.store_lat BETWEEN $10::float8 - ($17::float8 / 111.0) AND $10::float8 + ($17::float8 / 111.0)
+               AND e.store_lng BETWEEN $11::float8 - ($17::float8 / (111.0 * GREATEST(cos(radians($10::float8)), 0.01)))
+                                   AND $11::float8 + ($17::float8 / (111.0 * GREATEST(cos(radians($10::float8)), 0.01)))
+          ))
+      AND ($1::text  IS NULL
+           OR n.title ILIKE $1::text ESCAPE '\'
+           OR n.store_name ILIKE $1::text ESCAPE '\'
+           OR n.category_name ILIKE $1::text ESCAPE '\'
+           OR n.category_slug ILIKE $1::text ESCAPE '\'
+           OR n.description ILIKE $1::text ESCAPE '\'
+           OR n.store_biography ILIKE $1::text ESCAPE '\'
            OR ($18::text IS NOT NULL AND (
-               word_similarity($18::text, fn_normalize_persian(e.title)) >= 0.30
-               OR word_similarity($18::text, fn_normalize_persian(e.store_name)) >= 0.30
-               OR word_similarity($18::text, fn_normalize_persian(e.category_name)) >= 0.30
-               OR word_similarity($18::text, fn_normalize_persian(e.category_slug)) >= 0.30
-               OR word_similarity($18::text, fn_normalize_persian(COALESCE(e.description, ''))) >= 0.25
-               OR word_similarity($18::text, fn_normalize_persian(COALESCE(e.store_biography, ''))) >= 0.25
+               word_similarity($18::text, n.title) >= 0.30
+               OR word_similarity($18::text, n.store_name) >= 0.30
+               OR word_similarity($18::text, n.category_name) >= 0.30
+               OR word_similarity($18::text, n.category_slug) >= 0.30
+               OR word_similarity($18::text, n.description) >= 0.25
+               OR word_similarity($18::text, n.store_biography) >= 0.25
            ))
            OR (vc.id IS NOT NULL AND vc.vec_sim >= 0.25))
       AND ($2::smallint[]  IS NULL OR e.category_id = ANY($2::smallint[]))
@@ -112,16 +126,26 @@ ORDER BY k1, k2, e.id
 LIMIT $1::int`
 
 // home_popular_nearby (from home_sections.sql)
-const sqlHomePopularNearby = `SELECT * FROM (
-    SELECT e.public_id, e.title, e.image_url, e.price, e.original_price, e.discount_percent, e.currency,
+const sqlHomePopularNearby = `WITH nearby AS (
+    SELECT e.id, e.public_id, e.title, e.image_url, e.price, e.original_price, e.discount_percent, e.currency,
            e.quantity_available, e.pickup_start, e.pickup_end, e.store_public_id, e.store_name,
-           fn_distance_m($2::float8, $3::float8, e.store_lat, e.store_lng) AS distance_m,
-           (-(SELECT count(*) FROM favorite_offers f WHERE f.offer_id = e.id))::bigint AS k1,
-           fn_distance_m($2::float8, $3::float8, e.store_lat, e.store_lng) AS k2, e.id,
-           EXISTS (SELECT 1 FROM favorite_offers f WHERE f.user_id = $8::bigint AND f.offer_id = e.id) AS is_favorite
-    FROM eligible_offers e) x
-WHERE x.distance_m <= $4::float8 * 1000
-  AND ($5::bigint IS NULL OR (x.k1, x.k2, x.id) > ($5::bigint, $6::bigint, $7::bigint))
+           fn_distance_m($2::float8, $3::float8, e.store_lat, e.store_lng) AS distance_m
+    FROM eligible_offers e
+    WHERE e.store_lat BETWEEN $2::float8 - ($4::float8 / 111.0) AND $2::float8 + ($4::float8 / 111.0)
+      AND e.store_lng BETWEEN $3::float8 - ($4::float8 / (111.0 * GREATEST(cos(radians($2::float8)), 0.01)))
+                          AND $3::float8 + ($4::float8 / (111.0 * GREATEST(cos(radians($2::float8)), 0.01)))
+), scored AS (
+    SELECT n.public_id, n.title, n.image_url, n.price, n.original_price, n.discount_percent, n.currency,
+           n.quantity_available, n.pickup_start, n.pickup_end, n.store_public_id, n.store_name,
+           n.distance_m,
+           (-(SELECT count(*) FROM favorite_offers f WHERE f.offer_id = n.id))::bigint AS k1,
+           n.distance_m AS k2, n.id,
+           EXISTS (SELECT 1 FROM favorite_offers f WHERE f.user_id = $8::bigint AND f.offer_id = n.id) AS is_favorite
+    FROM nearby n
+    WHERE n.distance_m <= $4::float8 * 1000
+)
+SELECT * FROM scored x
+WHERE ($5::bigint IS NULL OR (x.k1, x.k2, x.id) > ($5::bigint, $6::bigint, $7::bigint))
 ORDER BY x.k1, x.k2, x.id
 LIMIT $1::int`
 
@@ -145,7 +169,10 @@ const sqlMapOffers = `SELECT e.public_id, e.title, e.image_url, e.price, e.origi
        fn_distance_m($1::float8, $2::float8, e.store_lat, e.store_lng) AS distance_m,
        EXISTS (SELECT 1 FROM favorite_offers f WHERE f.user_id = $6::bigint AND f.offer_id = e.id) AS is_favorite
 FROM eligible_offers e
-WHERE fn_distance_m($1::float8, $2::float8, e.store_lat, e.store_lng) <= $3::float8 * 1000
+WHERE e.store_lat BETWEEN $1::float8 - ($3::float8 / 111.0) AND $1::float8 + ($3::float8 / 111.0)
+  AND e.store_lng BETWEEN $2::float8 - ($3::float8 / (111.0 * GREATEST(cos(radians($1::float8)), 0.01)))
+                      AND $2::float8 + ($3::float8 / (111.0 * GREATEST(cos(radians($1::float8)), 0.01)))
+  AND fn_distance_m($1::float8, $2::float8, e.store_lat, e.store_lng) <= $3::float8 * 1000
   AND ($4::smallint[] IS NULL OR e.category_id = ANY($4::smallint[]))
   AND ($5::category_kind IS NULL OR e.category_kind = $5::category_kind)
 ORDER BY distance_m, e.id

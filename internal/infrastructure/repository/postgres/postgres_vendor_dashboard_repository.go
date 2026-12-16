@@ -61,7 +61,11 @@ WHERE f.store_id = ANY($1::bigint[])
   AND s.status = 'approved'
   AND s.deleted_at IS NULL`
 
-const vendorReservationSummarySQL = `
+const vendorOrderMetricsSQL = `
+WITH bounds AS (
+    SELECT (date_trunc('day', $2::timestamptz AT TIME ZONE 'Asia/Tehran') AT TIME ZONE 'Asia/Tehran') AS day_start,
+           ((date_trunc('day', $2::timestamptz AT TIME ZONE 'Asia/Tehran') + interval '1 day') AT TIME ZONE 'Asia/Tehran') AS day_end
+)
 SELECT
     COUNT(*) FILTER (WHERE o.status = 'pending_payment')::int,
     COUNT(*) FILTER (WHERE o.status = 'paid')::int,
@@ -72,21 +76,7 @@ SELECT
     COUNT(*) FILTER (WHERE o.status = 'no_show')::int,
     COALESCE(SUM(o.vendor_payout) FILTER (WHERE o.status = 'completed'), 0)::bigint,
     COALESCE(SUM(o.vendor_payout) FILTER (WHERE o.status IN ('paid', 'ready')), 0)::bigint,
-    COALESCE(SUM(it.qty) FILTER (WHERE o.status IN ('pending_payment', 'paid', 'ready')), 0)::int
-FROM orders o
-LEFT JOIN LATERAL (
-    SELECT COALESCE(SUM(oi.quantity), 0)::int AS qty
-    FROM order_items oi
-    WHERE oi.order_id = o.id
-) it ON true
-WHERE o.store_id = ANY($1::bigint[])`
-
-const vendorTodayActivitySQL = `
-WITH bounds AS (
-    SELECT (date_trunc('day', $2::timestamptz AT TIME ZONE 'Asia/Tehran') AT TIME ZONE 'Asia/Tehran') AS day_start,
-           ((date_trunc('day', $2::timestamptz AT TIME ZONE 'Asia/Tehran') + interval '1 day') AT TIME ZONE 'Asia/Tehran') AS day_end
-)
-SELECT
+    COALESCE(SUM(it.qty) FILTER (WHERE o.status IN ('pending_payment', 'paid', 'ready')), 0)::int,
     COUNT(*) FILTER (WHERE o.created_at >= b.day_start AND o.created_at < b.day_end)::int,
     COALESCE(SUM(it.qty) FILTER (
         WHERE o.created_at >= b.day_start AND o.created_at < b.day_end
@@ -286,7 +276,7 @@ func (r *vendorDashboardRepository) GetDashboard(ctx context.Context, q reposito
 				return fmt.Errorf("load offer kpis: %w", err)
 			}
 
-			if err := tx.QueryRow(ctx, vendorReservationSummarySQL, scopedIDs).Scan(
+			if err := tx.QueryRow(ctx, vendorOrderMetricsSQL, scopedIDs, now).Scan(
 				&dash.ReservationCounts.PendingPayment,
 				&dash.ReservationCounts.Paid,
 				&dash.ReservationCounts.Ready,
@@ -297,8 +287,12 @@ func (r *vendorDashboardRepository) GetDashboard(ctx context.Context, q reposito
 				&dash.Financial.ReceivedPayout,
 				&dash.Financial.PendingPayout,
 				&dash.KPIs.ReservedPackages,
+				&dash.Today.ReservationsCount,
+				&dash.Today.PackagesReserved,
+				&dash.Today.CompletedCount,
+				&dash.Today.Revenue,
 			); err != nil {
-				return fmt.Errorf("load reservation summary: %w", err)
+				return fmt.Errorf("load order metrics: %w", err)
 			}
 			dash.ReservationCounts.Active = dash.ReservationCounts.PendingPayment + dash.ReservationCounts.Paid + dash.ReservationCounts.Ready
 			dash.ReservationCounts.Total = dash.ReservationCounts.Active + dash.ReservationCounts.Completed +
@@ -306,15 +300,6 @@ func (r *vendorDashboardRepository) GetDashboard(ctx context.Context, q reposito
 			dash.KPIs.ReceivedRevenue = dash.Financial.ReceivedPayout
 			dash.Financial.NetPeriodRevenue = dash.Financial.ReceivedPayout + dash.Financial.PendingPayout
 			dash.Financial.AvailableBalance = dash.Financial.ReceivedPayout
-
-			if err := tx.QueryRow(ctx, vendorTodayActivitySQL, scopedIDs, now).Scan(
-				&dash.Today.ReservationsCount,
-				&dash.Today.PackagesReserved,
-				&dash.Today.CompletedCount,
-				&dash.Today.Revenue,
-			); err != nil {
-				return fmt.Errorf("load today activity: %w", err)
-			}
 
 			nearest, err := loadNearestReservation(ctx, tx, scopedIDs, now)
 			if err != nil {
