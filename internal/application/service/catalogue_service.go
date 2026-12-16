@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -54,6 +55,7 @@ const (
 	catKindGrocery        = "grocery"
 
 	defaultCancellationCutoff = 2 * time.Hour
+	defaultMetadataCacheTTL   = 30 * time.Second
 )
 
 var catAllergenCodes = []string{"gluten", "dairy", "egg", "peanut", "nuts", "soy", "fish", "shellfish", "sesame"}
@@ -62,22 +64,103 @@ type catalogueService struct {
 	repo     repository.CatalogueRepository
 	embedder serviceinterface.EmbeddingService
 	now      func() time.Time
+	cacheTTL time.Duration
+
+	catMu      sync.RWMutex
+	catRefresh sync.Mutex
+	cats       []model.CatalogueCategory
+	catsExp    time.Time
+
+	filterMu      sync.RWMutex
+	filterRefresh sync.Mutex
+	filterData    model.CatalogueFilterData
+	filterExp     time.Time
 }
 
 // NewCatalogueService creates a CatalogueService without vector embeddings (keyword+trigram only).
 func NewCatalogueService(repo repository.CatalogueRepository) serviceinterface.CatalogueService {
-	return &catalogueService{repo: repo, now: time.Now}
+	return &catalogueService{repo: repo, now: time.Now, cacheTTL: defaultMetadataCacheTTL}
 }
 
 // NewCatalogueServiceWithEmbedding creates a CatalogueService with hybrid semantic search enabled.
 func NewCatalogueServiceWithEmbedding(repo repository.CatalogueRepository, embedder serviceinterface.EmbeddingService) serviceinterface.CatalogueService {
-	return &catalogueService{repo: repo, embedder: embedder, now: time.Now}
+	return &catalogueService{repo: repo, embedder: embedder, now: time.Now, cacheTTL: defaultMetadataCacheTTL}
 }
 
 // ---------------------------------------------------------------- home
 
-func (s *catalogueService) HomeCategories(ctx context.Context) (*dto.HomeCategoriesResponse, error) {
+func (s *catalogueService) cachedCategories(ctx context.Context) ([]model.CatalogueCategory, error) {
+	if s.cacheTTL <= 0 {
+		return s.repo.Categories(ctx)
+	}
+	now := s.now()
+	s.catMu.RLock()
+	if s.cats != nil && now.Before(s.catsExp) {
+		cats := s.cats
+		s.catMu.RUnlock()
+		return cats, nil
+	}
+	s.catMu.RUnlock()
+
+	s.catRefresh.Lock()
+	defer s.catRefresh.Unlock()
+	now = s.now()
+	s.catMu.RLock()
+	if s.cats != nil && now.Before(s.catsExp) {
+		cats := s.cats
+		s.catMu.RUnlock()
+		return cats, nil
+	}
+	s.catMu.RUnlock()
+
 	rows, err := s.repo.Categories(ctx)
+	if err != nil {
+		return nil, err
+	}
+	s.catMu.Lock()
+	s.cats = rows
+	s.catsExp = s.now().Add(s.cacheTTL)
+	s.catMu.Unlock()
+	return rows, nil
+}
+
+func (s *catalogueService) cachedFilterData(ctx context.Context) (model.CatalogueFilterData, error) {
+	if s.cacheTTL <= 0 {
+		return s.repo.FilterData(ctx)
+	}
+	now := s.now()
+	s.filterMu.RLock()
+	if !s.filterExp.IsZero() && now.Before(s.filterExp) {
+		d := s.filterData
+		s.filterMu.RUnlock()
+		return d, nil
+	}
+	s.filterMu.RUnlock()
+
+	s.filterRefresh.Lock()
+	defer s.filterRefresh.Unlock()
+	now = s.now()
+	s.filterMu.RLock()
+	if !s.filterExp.IsZero() && now.Before(s.filterExp) {
+		d := s.filterData
+		s.filterMu.RUnlock()
+		return d, nil
+	}
+	s.filterMu.RUnlock()
+
+	d, err := s.repo.FilterData(ctx)
+	if err != nil {
+		return model.CatalogueFilterData{}, err
+	}
+	s.filterMu.Lock()
+	s.filterData = d
+	s.filterExp = s.now().Add(s.cacheTTL)
+	s.filterMu.Unlock()
+	return d, nil
+}
+
+func (s *catalogueService) HomeCategories(ctx context.Context) (*dto.HomeCategoriesResponse, error) {
+	rows, err := s.cachedCategories(ctx)
 	if err != nil {
 		return nil, exception.NewInternalServer(err)
 	}
@@ -293,13 +376,29 @@ func (s *catalogueService) catalogueList(rows []model.CatalogueOffer, limit int,
 }
 
 func (s *catalogueService) Filters(ctx context.Context) (*dto.CatalogueFiltersResponse, error) {
-	cats, err := s.repo.Categories(ctx)
-	if err != nil {
-		return nil, exception.NewInternalServer(err)
+	var (
+		cats    []model.CatalogueCategory
+		data    model.CatalogueFilterData
+		catsErr error
+		dataErr error
+		wg      sync.WaitGroup
+	)
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		cats, catsErr = s.cachedCategories(ctx)
+	}()
+	go func() {
+		defer wg.Done()
+		data, dataErr = s.cachedFilterData(ctx)
+	}()
+	wg.Wait()
+
+	if catsErr != nil {
+		return nil, exception.NewInternalServer(catsErr)
 	}
-	data, err := s.repo.FilterData(ctx)
-	if err != nil {
-		return nil, exception.NewInternalServer(err)
+	if dataErr != nil {
+		return nil, exception.NewInternalServer(dataErr)
 	}
 	res := &dto.CatalogueFiltersResponse{
 		// Labels of the three home tabs: adjust to the final product copy.
