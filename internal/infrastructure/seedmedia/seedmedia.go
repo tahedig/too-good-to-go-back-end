@@ -13,8 +13,8 @@ import (
 )
 
 const (
-	URLPrefix         = "/seed-media/"
-	maxSVGCacheItems  = 512
+	URLPrefix        = "/seed-media/"
+	maxSVGCacheItems = 512
 )
 
 type cachedSVG struct {
