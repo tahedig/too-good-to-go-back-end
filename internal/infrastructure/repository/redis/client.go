@@ -5,10 +5,19 @@ package redis
 import (
 	"context"
 	"fmt"
+	"time"
 
 	goredis "github.com/redis/go-redis/v9"
 
 	serviceinterface "github.com/tahedig/too-good-to-go/backend/internal/application/service/interface"
+)
+
+const (
+	defaultRedisMinIdleConns = 4
+	defaultRedisDialTimeout  = 3 * time.Second
+	defaultRedisReadTimeout  = 2 * time.Second
+	defaultRedisWriteTimeout = 2 * time.Second
+	defaultRedisPoolTimeout  = 3 * time.Second
 )
 
 // NewClient connects to the Redis described by url
@@ -23,6 +32,21 @@ func NewClient(ctx context.Context, url string) (*goredis.Client, error) {
 	// Windows dev machines) working; nothing here needs RESP3.
 	opts.Protocol = 2
 	opts.DisableIdentity = true
+	if opts.MinIdleConns == 0 {
+		opts.MinIdleConns = defaultRedisMinIdleConns
+	}
+	if opts.DialTimeout == 0 {
+		opts.DialTimeout = defaultRedisDialTimeout
+	}
+	if opts.ReadTimeout == 0 {
+		opts.ReadTimeout = defaultRedisReadTimeout
+	}
+	if opts.WriteTimeout == 0 {
+		opts.WriteTimeout = defaultRedisWriteTimeout
+	}
+	if opts.PoolTimeout == 0 {
+		opts.PoolTimeout = defaultRedisPoolTimeout
+	}
 
 	client := goredis.NewClient(opts)
 	if err := client.Ping(ctx).Err(); err != nil {

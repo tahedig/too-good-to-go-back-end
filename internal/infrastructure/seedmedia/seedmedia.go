@@ -2,6 +2,7 @@ package seedmedia
 
 import (
 	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"net/http"
 	"path"
@@ -11,9 +12,20 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-const URLPrefix = "/seed-media/"
+const (
+	URLPrefix        = "/seed-media/"
+	maxSVGCacheItems = 512
+)
 
-var svgCache sync.Map // map[string][]byte
+type cachedSVG struct {
+	data []byte
+	etag string
+}
+
+var (
+	svgCacheMu sync.RWMutex
+	svgCache   = make(map[string]cachedSVG)
+)
 
 // URL returns the public path for a seed media asset name (e.g. "store-bakery-valiasr-logo.svg").
 // If baseURL is non-empty, it prefixes the path (trimmed of trailing slash).
@@ -35,14 +47,19 @@ func GinHandler() gin.HandlerFunc {
 			return
 		}
 
-		data := RenderSVG(name)
+		entry := renderCachedSVG(name)
 		c.Header("Content-Type", "image/svg+xml; charset=utf-8")
 		c.Header("Cache-Control", "public, max-age=86400")
+		c.Header("ETag", entry.etag)
+		if c.GetHeader("If-None-Match") == entry.etag {
+			c.Status(http.StatusNotModified)
+			return
+		}
 		if c.Request.Method == http.MethodHead {
 			c.Status(http.StatusOK)
 			return
 		}
-		c.Data(http.StatusOK, "image/svg+xml; charset=utf-8", data)
+		c.Data(http.StatusOK, "image/svg+xml; charset=utf-8", entry.data)
 	}
 }
 
@@ -54,9 +71,16 @@ type themeSpec struct {
 
 // RenderSVG returns a deterministic, thematic SVG illustration for the given asset name.
 func RenderSVG(name string) []byte {
-	if cached, ok := svgCache.Load(name); ok {
-		return cached.([]byte)
+	return renderCachedSVG(name).data
+}
+
+func renderCachedSVG(name string) cachedSVG {
+	svgCacheMu.RLock()
+	if cached, ok := svgCache[name]; ok {
+		svgCacheMu.RUnlock()
+		return cached
 	}
+	svgCacheMu.RUnlock()
 
 	w, h := dimensionsFor(name)
 	spec := pickTheme(name)
@@ -71,8 +95,19 @@ func RenderSVG(name string) []byte {
 	}
 
 	data := []byte(body)
-	svgCache.Store(name, data)
-	return data
+	sum := sha256.Sum256(data)
+	entry := cachedSVG{
+		data: data,
+		etag: `"` + hex.EncodeToString(sum[:8]) + `"`,
+	}
+
+	svgCacheMu.Lock()
+	if len(svgCache) >= maxSVGCacheItems {
+		clear(svgCache)
+	}
+	svgCache[name] = entry
+	svgCacheMu.Unlock()
+	return entry
 }
 
 func dimensionsFor(name string) (int, int) {

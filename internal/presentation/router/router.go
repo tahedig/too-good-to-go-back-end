@@ -78,6 +78,7 @@ func New(
 		errHandler.Recover(),
 		errHandler.Handle(),
 		middleware.SecurityHeaders(),
+		middleware.Gzip(),
 	)
 	// Before routing, so preflights for any path are answered here.
 	if len(cfg.CORSAllowedOrigins) > 0 {
