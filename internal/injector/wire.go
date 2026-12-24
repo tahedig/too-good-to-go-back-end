@@ -47,6 +47,7 @@ func InitializeApp(cfg *bootstrap.Config, log *slog.Logger, version string) (*Ap
 		provideEmbeddingService,
 		provideCatalogueService,
 		provideCatalogueHandler,
+		provideStoreReviewHandler,
 		provideUserAuth,
 		provideSessionService,
 		provideProfileService,
