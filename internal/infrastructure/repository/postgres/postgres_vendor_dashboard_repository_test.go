@@ -95,6 +95,8 @@ VALUES ($1, $2, $3, 'بسته غافلگیری نانوایی', $4, 100000, 4000
 	paidTodayPub := insertOrder(storeA1ID, offerA1ID, enum.OrderStatusPaid, 1, 40000, 4000, 36000, "1001", "qr-a1", now.Add(-30*time.Minute), nil)
 	completedYesterday := now.Add(-26 * time.Hour)
 	insertOrder(storeA1ID, offerA1ID, enum.OrderStatusCompleted, 2, 80000, 8000, 72000, "1002", "qr-a2", completedYesterday, &completedYesterday)
+	cancelledThreeDaysAgo := now.Add(-72 * time.Hour)
+	insertOrder(storeA1ID, offerA1ID, enum.OrderStatusCancelled, 1, 40000, 4000, 36000, "1003", "qr-a3", cancelledThreeDaysAgo, nil)
 	insertOrder(storeBID, offerBID, enum.OrderStatusPaid, 4, 200000, 30000, 170000, "2001", "qr-b1", now.Add(-10*time.Minute), nil)
 
 	dash, err := repo.GetDashboard(ctx, repository.VendorDashboardQuery{
@@ -116,7 +118,8 @@ VALUES ($1, $2, $3, 'بسته غافلگیری نانوایی', $4, 100000, 4000
 		t.Fatalf("kpis: %+v", dash.KPIs)
 	}
 	if dash.ReservationCounts.Paid != 1 || dash.ReservationCounts.Completed != 1 ||
-		dash.ReservationCounts.Active != 1 || dash.ReservationCounts.Total != 2 {
+		dash.ReservationCounts.Cancelled != 1 || dash.ReservationCounts.Active != 1 ||
+		dash.ReservationCounts.Total != 3 {
 		t.Fatalf("counts: %+v", dash.ReservationCounts)
 	}
 	if dash.Today.ReservationsCount != 1 || dash.Today.PackagesReserved != 1 ||
@@ -132,7 +135,7 @@ VALUES ($1, $2, $3, 'بسته غافلگیری نانوایی', $4, 100000, 4000
 		dash.NearestReservation.OfferQuantityTotal != 6 {
 		t.Fatalf("nearest: %+v", dash.NearestReservation)
 	}
-	if len(dash.RecentReservations) != 2 || dash.RecentReservations[0].ID != paidTodayPub {
+	if len(dash.RecentReservations) != 3 || dash.RecentReservations[0].ID != paidTodayPub {
 		t.Fatalf("recent: %+v", dash.RecentReservations)
 	}
 
