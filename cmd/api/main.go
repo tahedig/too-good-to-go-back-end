@@ -108,17 +108,29 @@ func initSentry(cfg *bootstrap.Config, version string, log *slog.Logger) error {
 		return nil
 	}
 	err := sentry.Init(sentry.ClientOptions{
-		Dsn:              cfg.SentryDSN,
-		Environment:      cfg.SentryEnvironment,
-		Release:          bootstrap.AppName + "@" + version,
-		TracesSampleRate: cfg.SentryTracesSampleRate,
-		Debug:            cfg.SentryDebug,
-		SendDefaultPII:   cfg.SentrySendDefaultPII,
-		AttachStacktrace: true,
+		Dsn:                   cfg.SentryDSN,
+		Environment:           cfg.SentryEnvironment,
+		Release:               bootstrap.AppName + "@" + version,
+		EnableTracing:         cfg.SentryTracesSampleRate > 0,
+		TracesSampleRate:      cfg.SentryTracesSampleRate,
+		Debug:                 cfg.SentryDebug,
+		SendDefaultPII:        cfg.SentrySendDefaultPII,
+		AttachStacktrace:      true,
+		BeforeSend:            scrubSentryEvent,
+		BeforeSendTransaction: scrubSentryEvent,
 	})
 	if err != nil {
 		return fmt.Errorf("init sentry: %w", err)
 	}
 	log.Info("sentry initialized", "environment", cfg.SentryEnvironment, "traces_sample_rate", cfg.SentryTracesSampleRate)
 	return nil
+}
+
+func scrubSentryEvent(event *sentry.Event, _ *sentry.EventHint) *sentry.Event {
+	if event != nil && event.Request != nil {
+		event.Request.Data = ""
+		event.Request.QueryString = ""
+		event.Request.Cookies = ""
+	}
+	return event
 }

@@ -29,6 +29,14 @@ func NewErrorHandler(log *slog.Logger) middlewareinterface.ErrorHandler {
 
 func (h *errorHandler) Handle() gin.HandlerFunc {
 	return func(c *gin.Context) {
+		if hub := sentrygin.GetHubFromContext(c); hub != nil {
+			hub.ConfigureScope(func(scope *sentry.Scope) {
+				scope.AddEventProcessor(func(event *sentry.Event, _ *sentry.EventHint) *sentry.Event {
+					applyRequestContextToEvent(c, event)
+					return event
+				})
+			})
+		}
 		c.Next()
 
 		if len(c.Errors) == 0 {
@@ -118,6 +126,33 @@ func captureSentryIfInternal(c *gin.Context, err error) {
 	captureSentry(c, err)
 }
 
+func applyRequestContextToEvent(c *gin.Context, event *sentry.Event) {
+	if event == nil {
+		return
+	}
+	if event.Tags == nil {
+		event.Tags = make(map[string]string)
+	}
+	if reqID := c.GetString(bootstrap.CtxKeyRequestID); reqID != "" {
+		if _, exists := event.Tags["request_id"]; !exists {
+			event.Tags["request_id"] = reqID
+		}
+	}
+	if userID := c.GetString(bootstrap.CtxKeyUserID); userID != "" {
+		if _, exists := event.Tags["user_id"]; !exists {
+			event.Tags["user_id"] = userID
+		}
+		if event.User.ID == "" {
+			event.User.ID = userID
+		}
+	}
+	if role := c.GetString(bootstrap.CtxKeyUserRole); role != "" {
+		if _, exists := event.Tags["user_role"]; !exists {
+			event.Tags["user_role"] = role
+		}
+	}
+}
+
 func captureSentry(c *gin.Context, err error) {
 	hub := sentrygin.GetHubFromContext(c)
 	if hub == nil {
@@ -128,6 +163,7 @@ func captureSentry(c *gin.Context, err error) {
 			scope.SetTag("request_id", reqID)
 		}
 		if userID := c.GetString(bootstrap.CtxKeyUserID); userID != "" {
+			scope.SetTag("user_id", userID)
 			scope.SetUser(sentry.User{ID: userID})
 		}
 		if role := c.GetString(bootstrap.CtxKeyUserRole); role != "" {

@@ -59,7 +59,9 @@ func TestErrorHandlerSentryCapture(t *testing.T) {
 		c.Set(bootstrap.CtxKeyUserRole, "customer")
 		_ = c.Error(errors.New("database connection lost"))
 	})
-	r.GET("/panic", func(*gin.Context) {
+	r.GET("/panic", func(c *gin.Context) {
+		c.Set(bootstrap.CtxKeyUserID, "user-456")
+		c.Set(bootstrap.CtxKeyUserRole, "vendor")
 		panic("unexpected nil pointer")
 	})
 
@@ -100,14 +102,29 @@ func TestErrorHandlerSentryCapture(t *testing.T) {
 		t.Errorf("expected user ID user-123, got %q", got[0].User.ID)
 	}
 
-	// Panics MUST be captured once by sentrygin and still return 500 via Recover().
+	// Panics MUST be captured once by sentrygin with request/user tags and still return 500 via Recover().
 	w = httptest.NewRecorder()
-	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/panic", nil))
+	panicReq := httptest.NewRequest(http.MethodGet, "/panic", nil)
+	panicReq.Header.Set(bootstrap.HeaderRequestID, "req-panic-123")
+	r.ServeHTTP(w, panicReq)
 	if w.Code != http.StatusInternalServerError {
 		t.Fatalf("expected 500 for panic, got %d", w.Code)
 	}
 	got = getEvents()
 	if len(got) != 2 {
 		t.Fatalf("expected 2 total Sentry events (1 for 5xx, 1 for panic), got %d", len(got))
+	}
+	panicEvent := got[1]
+	if panicEvent.Tags["request_id"] != "req-panic-123" {
+		t.Errorf("expected panic request_id tag req-panic-123, got %q", panicEvent.Tags["request_id"])
+	}
+	if panicEvent.Tags["user_id"] != "user-456" {
+		t.Errorf("expected panic user_id tag user-456, got %q", panicEvent.Tags["user_id"])
+	}
+	if panicEvent.Tags["user_role"] != "vendor" {
+		t.Errorf("expected panic user_role tag vendor, got %q", panicEvent.Tags["user_role"])
+	}
+	if panicEvent.User.ID != "user-456" {
+		t.Errorf("expected panic user ID user-456, got %q", panicEvent.User.ID)
 	}
 }
