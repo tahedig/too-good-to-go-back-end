@@ -7,15 +7,40 @@ type StoreCommentRequest struct {
 }
 
 type StoreCommentResponse struct {
-	ID        string    `json:"id"`
-	AuthorID  string    `json:"author_id"`
-	Body      string    `json:"body"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	ID                string                     `json:"id"`
+	AuthorID          string                     `json:"author_id"`
+	Body              string                     `json:"body"`
+	CreatedAt         time.Time                  `json:"created_at"`
+	UpdatedAt         time.Time                  `json:"updated_at"`
+	AuthorDisplayName *string                    `json:"author_display_name" extensions:"x-nullable"`
+	LikeCount         int64                      `json:"like_count"`
+	LikedByViewer     bool                       `json:"liked_by_viewer"`
+	Reply             *StoreCommentReplyResponse `json:"reply" extensions:"x-nullable"`
 }
 
 type StoreCommentListResponse struct {
-	Items   []StoreCommentResponse `json:"items"`
-	Page    int32                  `json:"page"`
-	HasMore bool                   `json:"has_more"`
+	Items      []StoreCommentResponse `json:"items"`
+	Page       int32                  `json:"page"`
+	HasMore    bool                   `json:"has_more"`
+	TotalCount int64                  `json:"total_count"`
+}
+
+type StoreCommentLikeResponse struct {
+	LikeCount     int64 `json:"like_count"`
+	LikedByViewer bool  `json:"liked_by_viewer"`
+}
+
+type StoreCommentReportRequest struct {
+	Reason string `json:"reason" binding:"required" minLength:"1" maxLength:"500"`
+}
+
+type StoreCommentReportResponse struct {
+	ID        string    `json:"id"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+type StoreCommentReplyResponse struct {
+	Body      string    `json:"body"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
 }

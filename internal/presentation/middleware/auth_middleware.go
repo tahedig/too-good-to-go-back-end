@@ -26,19 +26,31 @@ func NewAuthMiddleware(sessions serviceinterface.SessionService) middlewareinter
 }
 
 func (m *authMiddleware) Authenticate() gin.HandlerFunc {
+	return m.authenticate(true)
+}
+
+func (m *authMiddleware) OptionalAuthenticate() gin.HandlerFunc {
+	return m.authenticate(false)
+}
+
+func (m *authMiddleware) authenticate(required bool) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		scheme, raw, ok := strings.Cut(c.GetHeader("Authorization"), " ")
 		raw = strings.TrimSpace(raw)
 		if !ok || !strings.EqualFold(scheme, "Bearer") || raw == "" {
-			_ = c.Error(exception.NewUnauthorized("authentication required"))
-			c.Abort()
+			if required {
+				_ = c.Error(exception.NewUnauthorized("authentication required"))
+				c.Abort()
+			}
 			return
 		}
 
 		user, err := m.sessions.Authenticate(c.Request.Context(), raw)
 		if err != nil {
-			_ = c.Error(err)
-			c.Abort()
+			if required {
+				_ = c.Error(err)
+				c.Abort()
+			}
 			return
 		}
 

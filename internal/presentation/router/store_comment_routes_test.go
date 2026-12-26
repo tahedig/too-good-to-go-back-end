@@ -30,10 +30,58 @@ type storeCommentRouteRepo struct {
 	repository.StoreCommentRepository
 	authorID string
 	body     string
+	vendorID string
+	likes    map[string]bool
+	reports  map[string]string
+	reply    *model.StoreCommentReply
 }
 
-func (*storeCommentRouteRepo) List(_ context.Context, _ string, _ int, _ int64) ([]model.StoreComment, error) {
-	return nil, nil
+func (r *storeCommentRouteRepo) List(ctx context.Context, storeID, viewerID string, _ int, offset int64) (model.StoreCommentPage, error) {
+	if r.body == "" {
+		return model.StoreCommentPage{}, nil
+	}
+	page := model.StoreCommentPage{TotalCount: 1}
+	if offset == 0 {
+		comment, err := r.Get(ctx, storeID, testCommentID, viewerID)
+		if err != nil {
+			return page, err
+		}
+		page.Items = []model.StoreComment{comment}
+	}
+	return page, nil
+}
+
+func (r *storeCommentRouteRepo) Get(_ context.Context, _, commentID, viewerID string) (model.StoreComment, error) {
+	name := "Test author"
+	return model.StoreComment{
+		ID: commentID, AuthorID: r.authorID, Body: r.body, AuthorDisplayName: &name,
+		LikeCount: int64(len(r.likes)), LikedByViewer: r.likes[viewerID], Reply: r.reply,
+	}, nil
+}
+
+func (r *storeCommentRouteRepo) SetLike(_ context.Context, _, _, viewerID string, liked bool) (model.StoreCommentLike, error) {
+	if liked {
+		r.likes[viewerID] = true
+	} else {
+		delete(r.likes, viewerID)
+	}
+	return model.StoreCommentLike{LikeCount: int64(len(r.likes)), LikedByViewer: liked}, nil
+}
+
+func (r *storeCommentRouteRepo) Report(_ context.Context, _, _, reporterID, reason string) (model.StoreCommentReport, error) {
+	if _, exists := r.reports[reporterID]; exists {
+		return model.StoreCommentReport{}, repository.ErrStoreCommentReportExists
+	}
+	r.reports[reporterID] = reason
+	return model.StoreCommentReport{ID: testCommentID}, nil
+}
+
+func (r *storeCommentRouteRepo) Reply(_ context.Context, _, _, vendorID, body string) (model.StoreCommentReply, error) {
+	if vendorID != r.vendorID {
+		return model.StoreCommentReply{}, repository.ErrStoreCommentReplyForbidden
+	}
+	r.reply = &model.StoreCommentReply{Body: body}
+	return *r.reply, nil
 }
 
 func (r *storeCommentRouteRepo) Create(_ context.Context, _, authorID, body string) (model.StoreComment, error) {
@@ -61,13 +109,18 @@ func TestStoreCommentRoutesUseCustomerSession(t *testing.T) {
 	log := logger.New("debug", &bytes.Buffer{})
 	users := memory.NewUserRepository()
 	tokens := token.NewJWTManager(rbacSecret, rbacIssuer, time.Hour)
-	sessions := service.NewSessionService(users, tokens, map[string]enum.Role{rbacVendorPhone: enum.RoleVendor}, log)
+	const otherVendorPhone = "+989121234568"
+	sessions := service.NewSessionService(users, tokens, map[string]enum.Role{
+		rbacVendorPhone: enum.RoleVendor, otherVendorPhone: enum.RoleVendor, rbacAdminPhone: enum.RoleAdmin,
+	}, log)
 	env := &rbacEnv{sessions: sessions}
 	customer := env.login(t, rbacCustomerPhone)
 	other := env.login(t, "+989121234567")
 	vendor := env.login(t, rbacVendorPhone)
 
-	repo := &storeCommentRouteRepo{}
+	otherVendor := env.login(t, otherVendorPhone)
+	admin := env.login(t, rbacAdminPhone)
+	repo := &storeCommentRouteRepo{vendorID: vendor.User.ID, likes: make(map[string]bool), reports: make(map[string]string)}
 	r, err := router.New(&bootstrap.Config{}, log, middleware.NewErrorHandler(log), middleware.NewAuthMiddleware(sessions), nil, router.Handlers{
 		Health:       handler.NewHealthHandler(service.NewHealthService("test", time.Second, log)),
 		Auth:         handler.NewAuthHandler(nil, nil),
@@ -112,6 +165,58 @@ func TestStoreCommentRoutesUseCustomerSession(t *testing.T) {
 	if w.Header().Get("Location") != individual || repo.authorID != customer.User.ID || repo.body != "سلام" {
 		t.Fatalf("unexpected creation: %s, author=%q, body=%q", w.Body, repo.authorID, repo.body)
 	}
+
+	const retrySafeLikeCount = 1
+	likePath := individual + "/like"
+	reportPath := individual + "/reports"
+	replyPath := individual + "/reply"
+	request(http.MethodPut, likePath, "", "", http.StatusUnauthorized)
+	request(http.MethodPut, likePath, admin.AccessToken, "", http.StatusForbidden)
+	request(http.MethodPut, likePath, vendor.AccessToken, "", http.StatusOK)
+	w = request(http.MethodPut, likePath, vendor.AccessToken, "", http.StatusOK)
+	var like dto.StoreCommentLikeResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &like); err != nil || like.LikeCount != retrySafeLikeCount || !like.LikedByViewer {
+		t.Fatalf("unexpected like response: %s", w.Body)
+	}
+	w = request(http.MethodGet, individual, "expired-token", "", http.StatusOK)
+	var comment dto.StoreCommentResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &comment); err != nil || comment.LikedByViewer ||
+		comment.LikeCount != 1 || comment.AuthorDisplayName == nil || comment.Reply != nil {
+		t.Fatalf("unexpected guest comment: %s", w.Body)
+	}
+	w = request(http.MethodGet, list+"?limit=1", vendor.AccessToken, "", http.StatusOK)
+	if err := json.Unmarshal(w.Body.Bytes(), &page); err != nil || page.TotalCount != 1 || len(page.Items) != 1 || !page.Items[0].LikedByViewer {
+		t.Fatalf("unexpected authenticated page: %s", w.Body)
+	}
+	w = request(http.MethodGet, list+"?page=2&limit=1", "", "", http.StatusOK)
+	if err := json.Unmarshal(w.Body.Bytes(), &page); err != nil || page.TotalCount != 1 || len(page.Items) != 0 || page.HasMore {
+		t.Fatalf("unexpected page past the end: %s", w.Body)
+	}
+	request(http.MethodDelete, likePath, vendor.AccessToken, "", http.StatusOK)
+	w = request(http.MethodDelete, likePath, vendor.AccessToken, "", http.StatusOK)
+	if err := json.Unmarshal(w.Body.Bytes(), &like); err != nil || like.LikeCount != 0 || like.LikedByViewer {
+		t.Fatalf("unexpected unlike response: %s", w.Body)
+	}
+
+	request(http.MethodPost, reportPath, vendor.AccessToken, `{"reason":"  "}`, http.StatusBadRequest)
+	request(http.MethodPost, reportPath, customer.AccessToken, `{"reason":"  Spam  "}`, http.StatusCreated)
+	if repo.reports[customer.User.ID] != "Spam" {
+		t.Fatalf("report reason was not trimmed: %q", repo.reports[customer.User.ID])
+	}
+	w = request(http.MethodPost, reportPath, customer.AccessToken, `{"reason":"Spam"}`, http.StatusConflict)
+	if got := decodeError(t, w); got.Code != "CONFLICT" {
+		t.Fatalf("unexpected duplicate error: %+v", got)
+	}
+	request(http.MethodPost, reportPath, vendor.AccessToken, `{"reason":"Spam"}`, http.StatusCreated)
+	request(http.MethodPut, replyPath, customer.AccessToken, `{"body":"Hello"}`, http.StatusForbidden)
+	request(http.MethodPut, replyPath, otherVendor.AccessToken, `{"body":"Hello"}`, http.StatusForbidden)
+	request(http.MethodPut, replyPath, vendor.AccessToken, `{"body":"Hello"}`, http.StatusOK)
+	request(http.MethodPut, replyPath, vendor.AccessToken, `{"body":"Updated reply"}`, http.StatusOK)
+	w = request(http.MethodGet, individual, "", "", http.StatusOK)
+	if err := json.Unmarshal(w.Body.Bytes(), &comment); err != nil || comment.Reply == nil || comment.Reply.Body != "Updated reply" {
+		t.Fatalf("guest read did not return the saved reply: %s", w.Body)
+	}
+
 	request(http.MethodPatch, individual, other.AccessToken, `{"body":"changed"}`, http.StatusNotFound)
 	request(http.MethodDelete, individual, other.AccessToken, "", http.StatusNotFound)
 	request(http.MethodPatch, individual, customer.AccessToken, `{"body":"edited"}`, http.StatusOK)

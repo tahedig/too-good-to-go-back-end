@@ -8,4 +8,8 @@ type StoreCommentHandler interface {
 	Create(*gin.Context)
 	Update(*gin.Context)
 	Delete(*gin.Context)
+	Like(*gin.Context)
+	Unlike(*gin.Context)
+	Report(*gin.Context)
+	Reply(*gin.Context)
 }

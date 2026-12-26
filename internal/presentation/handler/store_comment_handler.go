@@ -9,6 +9,7 @@ import (
 	serviceinterface "github.com/tahedig/too-good-to-go/backend/internal/application/service/interface"
 	"github.com/tahedig/too-good-to-go/backend/internal/bootstrap"
 	"github.com/tahedig/too-good-to-go/backend/internal/domain/exception"
+	"github.com/tahedig/too-good-to-go/backend/internal/domain/model"
 	handlerinterface "github.com/tahedig/too-good-to-go/backend/internal/presentation/handler/interface"
 )
 
@@ -22,6 +23,8 @@ func NewStoreCommentHandler(svc serviceinterface.StoreCommentService) handlerint
 
 // List godoc
 // @Summary List comments for an approved store
+// @Description Bearer authentication is optional. Guests receive liked_by_viewer false. The total count covers all comments visible on the store.
+// @Security BearerAuth
 // @Tags store-comments
 // @Produce json
 // @Param id path string true "Store UUID"
@@ -42,22 +45,27 @@ func (h *storeCommentHandler) List(c *gin.Context) {
 	}
 
 	offset := (int64(query.Page) - 1) * int64(query.Limit)
-	comments, err := h.svc.List(c.Request.Context(), c.Param("id"), query.Limit+1, offset)
+	page, err := h.svc.List(c.Request.Context(), c.Param("id"), c.GetString(bootstrap.CtxKeyUserID), query.Limit, offset)
 	if err != nil {
 		abortWithError(c, err)
 		return
 	}
-	resp := dto.StoreCommentListResponse{Page: query.Page, HasMore: len(comments) > query.Limit}
-	comments = comments[:min(len(comments), query.Limit)]
-	resp.Items = make([]dto.StoreCommentResponse, len(comments))
-	for i, comment := range comments {
-		resp.Items[i] = dto.StoreCommentResponse(comment)
+	resp := dto.StoreCommentListResponse{
+		Page: query.Page, TotalCount: page.TotalCount,
+		HasMore: offset+int64(query.Limit) < page.TotalCount,
+		Items:   make([]dto.StoreCommentResponse, len(page.Items)),
 	}
+	for i, comment := range page.Items {
+		resp.Items[i] = toStoreCommentResponse(comment)
+	}
+	c.Header("Cache-Control", "no-store")
 	c.JSON(http.StatusOK, resp)
 }
 
 // Get godoc
 // @Summary Get a comment for an approved store
+// @Description Bearer authentication is optional. Guests receive liked_by_viewer false.
+// @Security BearerAuth
 // @Tags store-comments
 // @Produce json
 // @Param id path string true "Store UUID"
@@ -67,12 +75,13 @@ func (h *storeCommentHandler) List(c *gin.Context) {
 // @Failure 404 {object} dto.ErrorResponse
 // @Router /stores/{id}/comments/{commentId} [get]
 func (h *storeCommentHandler) Get(c *gin.Context) {
-	comment, err := h.svc.Get(c.Request.Context(), c.Param("id"), c.Param("commentId"))
+	comment, err := h.svc.Get(c.Request.Context(), c.Param("id"), c.Param("commentId"), c.GetString(bootstrap.CtxKeyUserID))
 	if err != nil {
 		abortWithError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, dto.StoreCommentResponse(comment))
+	c.Header("Cache-Control", "no-store")
+	c.JSON(http.StatusOK, toStoreCommentResponse(comment))
 }
 
 // Create godoc
@@ -101,7 +110,7 @@ func (h *storeCommentHandler) Create(c *gin.Context) {
 		return
 	}
 	c.Header("Location", "/stores/"+c.Param("id")+"/comments/"+comment.ID)
-	c.JSON(http.StatusCreated, dto.StoreCommentResponse(comment))
+	c.JSON(http.StatusCreated, toStoreCommentResponse(comment))
 }
 
 // Update godoc
@@ -130,7 +139,7 @@ func (h *storeCommentHandler) Update(c *gin.Context) {
 		abortWithError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, dto.StoreCommentResponse(comment))
+	c.JSON(http.StatusOK, toStoreCommentResponse(comment))
 }
 
 // Delete godoc
@@ -152,4 +161,14 @@ func (h *storeCommentHandler) Delete(c *gin.Context) {
 		return
 	}
 	c.Status(http.StatusNoContent)
+}
+
+func toStoreCommentResponse(comment model.StoreComment) dto.StoreCommentResponse {
+	return dto.StoreCommentResponse{
+		ID: comment.ID, AuthorID: comment.AuthorID, Body: comment.Body,
+		CreatedAt: comment.CreatedAt, UpdatedAt: comment.UpdatedAt,
+		AuthorDisplayName: comment.AuthorDisplayName,
+		LikeCount:         comment.LikeCount, LikedByViewer: comment.LikedByViewer,
+		Reply: (*dto.StoreCommentReplyResponse)(comment.Reply),
+	}
 }
