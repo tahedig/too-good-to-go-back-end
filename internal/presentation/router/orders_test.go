@@ -99,10 +99,52 @@ func (e *ordersEnv) addOrder(t *testing.T, userID string, status enum.OrderStatu
 
 func TestOrdersRequireAuthentication(t *testing.T) {
 	e := newOrdersEnv(t)
-	for _, tok := range []string{"", "garbage"} {
-		if w, _ := e.list(t, tok, nil); w.Code != http.StatusUnauthorized {
-			t.Errorf("token %q: got %d, want 401", tok, w.Code)
-		}
+	customer := e.login(t, rbacCustomerPhone)
+	orderID := e.addOrder(t, customer.User.ID, enum.OrderStatusPaid, time.Date(2026, 11, 13, 10, 0, 0, 0, time.UTC))
+	expired, _, err := token.NewJWTManager(rbacSecret, rbacIssuer, -time.Hour).Issue(customer.User)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, tc := range []struct{ name, token string }{
+		{"missing token", ""},
+		{"invalid token", "garbage"},
+		{"expired token", expired},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w, _ := e.list(t, tc.token, nil)
+			assertOrdersDenied(t, w, http.StatusUnauthorized, exception.CodeUnauthorized, orderID)
+		})
+	}
+
+	// The same token has access until the account's stored permissions change.
+	w, page := e.list(t, customer.AccessToken, nil)
+	if w.Code != http.StatusOK || len(page.Orders) != 1 || page.Orders[0].ID != orderID {
+		t.Fatalf("valid session: %d %s", w.Code, w.Body)
+	}
+	for _, tc := range []struct {
+		name   string
+		role   enum.Role
+		status model.UserStatus
+	}{
+		{"suspended account", enum.RoleCustomer, model.UserStatusSuspended},
+		{"role removed", "", model.UserStatusActive},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e.users.SetAccess(customer.User.ID, tc.role, tc.status)
+			w, _ := e.list(t, customer.AccessToken, nil)
+			assertOrdersDenied(t, w, http.StatusForbidden, exception.CodeForbidden, orderID)
+		})
+	}
+}
+
+func assertOrdersDenied(t *testing.T, w *httptest.ResponseRecorder, status int, code, orderID string) {
+	t.Helper()
+	if w.Code != status || decodeError(t, w).Code != code {
+		t.Fatalf("orders access: got %d %s, want %d %s", w.Code, w.Body, status, code)
+	}
+	if strings.Contains(w.Body.String(), orderID) {
+		t.Fatalf("error response included a private order: %s", w.Body)
 	}
 }
 
@@ -132,29 +174,80 @@ func TestOrdersResponseShape(t *testing.T) {
 
 func TestOrdersAreScopedToTheCaller(t *testing.T) {
 	e := newOrdersEnv(t)
-	alice, vendor := e.login(t, rbacCustomerPhone), e.login(t, rbacVendorPhone)
+	alice := e.login(t, rbacCustomerPhone)
+	bob := e.login(t, "+989125555555")
+	vendor := e.login(t, rbacVendorPhone)
 	at := time.Date(2026, 11, 13, 10, 0, 0, 0, time.UTC)
 	aliceOrder := e.addOrder(t, alice.User.ID, enum.OrderStatusCompleted, at)
+	bobOrder := e.addOrder(t, bob.User.ID, enum.OrderStatusCompleted, at)
 	vendorOrder := e.addOrder(t, vendor.User.ID, enum.OrderStatusPaid, at)
 
-	if _, body := e.list(t, alice.AccessToken, nil); len(body.Orders) != 1 || body.Orders[0].ID != aliceOrder {
-		t.Fatalf("alice: %+v", body.Orders)
-	}
 	// Vendors may buy too, and see only their own purchases.
-	if _, body := e.list(t, vendor.AccessToken, nil); len(body.Orders) != 1 || body.Orders[0].ID != vendorOrder {
-		t.Fatalf("vendor: %+v", body.Orders)
+	for _, tc := range []struct{ name, token, orderID string }{
+		{"first customer", alice.AccessToken, aliceOrder},
+		{"second customer", bob.AccessToken, bobOrder},
+		{"vendor as buyer", vendor.AccessToken, vendorOrder},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w, body := e.list(t, tc.token, nil)
+			if w.Code != http.StatusOK || len(body.Orders) != 1 || body.Orders[0].ID != tc.orderID || body.NextCursor != nil {
+				t.Fatalf("wanted only order %s: %d %s", tc.orderID, w.Code, w.Body)
+			}
+		})
 	}
+}
 
-	// An empty history is a 200 with an empty array, not null.
+func TestOrdersCursorKeepsCallerScope(t *testing.T) {
+	e := newOrdersEnv(t)
+	alice := e.login(t, rbacCustomerPhone)
 	bob := e.login(t, "+989125555555")
-	w, _ := e.list(t, bob.AccessToken, nil)
-	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"orders":[]`) || !strings.Contains(w.Body.String(), `"next_cursor":null`) {
-		t.Fatalf("empty history: %d %s", w.Code, w.Body.String())
+	at := time.Date(2026, 11, 13, 10, 0, 0, 0, time.UTC)
+	aliceFirst := e.addOrder(t, alice.User.ID, enum.OrderStatusCompleted, at.Add(3*time.Hour))
+	e.addOrder(t, alice.User.ID, enum.OrderStatusCompleted, at)
+	bobFirst := e.addOrder(t, bob.User.ID, enum.OrderStatusCompleted, at.Add(2*time.Hour))
+	bobLast := e.addOrder(t, bob.User.ID, enum.OrderStatusCompleted, at.Add(time.Hour))
+
+	w, page := e.list(t, alice.AccessToken, url.Values{"limit": {"1"}})
+	if w.Code != http.StatusOK || page.NextCursor == nil || len(page.Orders) != 1 || page.Orders[0].ID != aliceFirst {
+		t.Fatalf("first customer page: %d %s", w.Code, w.Body)
 	}
 
-	e.users.SetAccess(alice.User.ID, enum.RoleCustomer, model.UserStatusSuspended)
-	if w, _ := e.list(t, alice.AccessToken, nil); w.Code != http.StatusForbidden {
-		t.Fatalf("suspended user: got %d, want 403", w.Code)
+	w, page = e.list(t, bob.AccessToken, url.Values{"cursor": {*page.NextCursor}, "group": {"past"}})
+	if w.Code != http.StatusOK || len(page.Orders) != 2 || page.Orders[0].ID != bobFirst ||
+		page.Orders[1].ID != bobLast || page.NextCursor != nil {
+		t.Fatalf("cursor must return only the second customer's matching orders: %d %s", w.Code, w.Body)
+	}
+}
+
+func TestOrdersEmptyHistory(t *testing.T) {
+	e := newOrdersEnv(t)
+	alice := e.login(t, rbacCustomerPhone)
+	bob := e.login(t, "+989125555555")
+	newCustomer := e.login(t, "+989125555556")
+	at := time.Date(2026, 11, 13, 10, 0, 0, 0, time.UTC)
+	e.addOrder(t, alice.User.ID, enum.OrderStatusCompleted, at)
+	e.addOrder(t, bob.User.ID, enum.OrderStatusPaid, at)
+
+	for _, tc := range []struct {
+		name, token string
+		query       url.Values
+	}{
+		{"no purchases", newCustomer.AccessToken, nil},
+		{"matching purchase belongs to another customer", alice.AccessToken, url.Values{"group": {"upcoming"}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w, page := e.list(t, tc.token, tc.query)
+			if w.Code != http.StatusOK || page.Orders == nil || len(page.Orders) != 0 || page.NextCursor != nil {
+				t.Fatalf("empty history: %d %s", w.Code, w.Body)
+			}
+			var body map[string]json.RawMessage
+			if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil || string(body["next_cursor"]) != "null" {
+				t.Fatalf("empty history must include a null next_cursor: %s", w.Body)
+			}
+			if w.Header().Get("Cache-Control") != "no-store" {
+				t.Error("empty order history must not be cached")
+			}
+		})
 	}
 }
 
