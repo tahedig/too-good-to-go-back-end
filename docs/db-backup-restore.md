@@ -16,7 +16,13 @@ Scripts live in `scripts/db/`. Everything is plain bash + the PostgreSQL client 
 ```sql
 -- as a superuser on the staging server
 CREATE ROLE tgtg_backup  LOGIN PASSWORD '...';  GRANT pg_read_all_data TO tgtg_backup;  -- PG14+
-CREATE ROLE tgtg_restore LOGIN PASSWORD '...' CREATEDB;                                  -- on the restore server
+-- on the restore server (pre-install superuser extensions in template1 so tgtg_restore stays non-superuser)
+CREATE ROLE tgtg_restore LOGIN PASSWORD '...' CREATEDB;
+\c template1
+CREATE EXTENSION IF NOT EXISTS postgis;
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+CREATE EXTENSION IF NOT EXISTS vector;
+GRANT INSERT, UPDATE, DELETE ON TABLE public.spatial_ref_sys TO tgtg_restore;
 ```
 ```bash
 sudo useradd --system --home /var/backups/tgtg tgtg-backup

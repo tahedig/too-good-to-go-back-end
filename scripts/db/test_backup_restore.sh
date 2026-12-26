@@ -18,6 +18,8 @@ su_psql() { psql -X -qAt -v ON_ERROR_STOP=1 -U postgres "$@"; }
 
 # roles: read-only backup role, restore role that can create databases but owns no active data
 su_psql -d postgres -c "CREATE ROLE tgtg_backup LOGIN; CREATE ROLE tgtg_restore LOGIN CREATEDB;"
+# Pre-install superuser-only extensions into template1 so non-superuser tgtg_restore can restore without SUPERUSER.
+su_psql -d template1 -c "CREATE EXTENSION IF NOT EXISTS postgis; CREATE EXTENSION IF NOT EXISTS pg_trgm; CREATE EXTENSION IF NOT EXISTS vector; GRANT INSERT, UPDATE, DELETE ON TABLE public.spatial_ref_sys TO tgtg_restore;"
 su_psql -d postgres -c "CREATE DATABASE tgtg_staging OWNER postgres"
 for f in "$ROOT"/migrations/*.up.sql; do su_psql -d tgtg_staging -f "$f" >/dev/null; done
 su_psql -d tgtg_staging -c "GRANT pg_read_all_data TO tgtg_backup"

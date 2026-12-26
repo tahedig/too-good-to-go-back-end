@@ -45,7 +45,8 @@ if [[ -n "$EXISTS" ]]; then
   (( DROP_EXISTING )) || die "database $TARGET already exists (use --drop-existing to replace an old restore copy)"
   psql_dst -d postgres -c "DROP DATABASE \"$TARGET\" WITH (FORCE)"
 fi
-psql_dst -d postgres -c "CREATE DATABASE \"$TARGET\" TEMPLATE template0 ENCODING 'UTF8'"
+[[ "$RESTORE_TEMPLATE" =~ ^[a-zA-Z0-9_]+$ ]] || die "RESTORE_TEMPLATE must be a simple identifier (got '$RESTORE_TEMPLATE')"
+psql_dst -d postgres -c "CREATE DATABASE \"$TARGET\" TEMPLATE \"$RESTORE_TEMPLATE\" ENCODING 'UTF8'"
 cleanup() { if (( KEEP == 0 )) && [[ "${OK:-0}" == 1 ]]; then PGHOST="$RESTORE_PGHOST" PGPORT="$RESTORE_PGPORT" PGUSER="$RESTORE_PGUSER" dropdb --if-exists "$TARGET" || true; log "dropped $TARGET"; fi; }
 trap cleanup EXIT
 
@@ -53,9 +54,9 @@ export PGHOST="$RESTORE_PGHOST" PGPORT="$RESTORE_PGPORT" PGUSER="$RESTORE_PGUSER
 log "restoring into $TARGET@$PGHOST (active DB untouched)"
 if [[ "$BACKUP" == *.gpg ]]; then
   require_cmd gpg
-  gpg --batch --decrypt "$BACKUP" | pg_restore --no-owner --no-privileges --exit-on-error --dbname="$TARGET"
+  gpg --batch --decrypt "$BACKUP" | pg_restore --no-owner --no-privileges --no-comments --exit-on-error --dbname="$TARGET"
 else
-  pg_restore --no-owner --no-privileges --exit-on-error --dbname="$TARGET" "$BACKUP"
+  pg_restore --no-owner --no-privileges --no-comments --exit-on-error --dbname="$TARGET" "$BACKUP"
 fi
 
 # --- verify against the manifest (same checks the backup computed from its snapshot) -------------------
