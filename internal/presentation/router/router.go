@@ -35,6 +35,7 @@ type Handlers struct {
 	Reservation  handlerinterface.ReservationHandler
 	Profile      handlerinterface.ProfileHandler
 	Location     handlerinterface.LocationHandler
+	StoreComment handlerinterface.StoreCommentHandler
 	// VendorApproval serves the admin panel's store review (/admin/vendors).
 	VendorApproval handlerinterface.VendorApprovalHandler
 	// VendorDashboard serves the authenticated vendor's dashboard (/vendor/dashboard).
@@ -248,6 +249,7 @@ func New(
 	}
 
 	registerCatalogue(r, h, authMW)
+	registerStoreComments(r, h.StoreComment, authMW)
 
 	return r, nil
 }
