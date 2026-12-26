@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/gin-gonic/gin"
 
@@ -55,10 +56,15 @@ func NewDevUserAuth(exists func(ctx context.Context, id int64) (bool, error), en
 	return &devUserAuth{exists: exists, enabled: enabled}
 }
 
+const maxDBIDCacheEntries = 10000
+
 type hybridUserAuth struct {
 	sessions    serviceinterface.SessionService
 	resolveDBID func(ctx context.Context, publicID string) (int64, error)
 	dev         middlewareinterface.UserAuth
+
+	mu      sync.RWMutex
+	dbIDMap map[string]int64
 }
 
 // NewHybridUserAuth authenticates Bearer JWT tokens via SessionService and
@@ -70,11 +76,22 @@ func NewHybridUserAuth(
 	resolveDBID func(ctx context.Context, publicID string) (int64, error),
 	dev middlewareinterface.UserAuth,
 ) middlewareinterface.UserAuth {
-	return &hybridUserAuth{sessions: sessions, resolveDBID: resolveDBID, dev: dev}
+	return &hybridUserAuth{
+		sessions:    sessions,
+		resolveDBID: resolveDBID,
+		dev:         dev,
+		dbIDMap:     make(map[string]int64),
+	}
 }
 
 func (a *hybridUserAuth) Optional() gin.HandlerFunc {
 	return func(c *gin.Context) {
+		if a.reuseExistingAuth(c) {
+			if !c.IsAborted() {
+				c.Next()
+			}
+			return
+		}
 		scheme, raw, ok := strings.Cut(c.GetHeader("Authorization"), " ")
 		raw = strings.TrimSpace(raw)
 		if !ok || !strings.EqualFold(scheme, "Bearer") || raw == "" {
@@ -89,6 +106,12 @@ func (a *hybridUserAuth) Optional() gin.HandlerFunc {
 
 func (a *hybridUserAuth) Required() gin.HandlerFunc {
 	return func(c *gin.Context) {
+		if a.reuseExistingAuth(c) {
+			if !c.IsAborted() {
+				c.Next()
+			}
+			return
+		}
 		scheme, raw, ok := strings.Cut(c.GetHeader("Authorization"), " ")
 		raw = strings.TrimSpace(raw)
 		if !ok || !strings.EqualFold(scheme, "Bearer") || raw == "" {
@@ -101,6 +124,45 @@ func (a *hybridUserAuth) Required() gin.HandlerFunc {
 	}
 }
 
+// reuseExistingAuth avoids re-verifying the JWT and re-querying SessionService
+// when an upstream AuthMiddleware.Authenticate() already authenticated the user.
+func (a *hybridUserAuth) reuseExistingAuth(c *gin.Context) bool {
+	pubID := c.GetString(bootstrap.CtxKeyUserID)
+	if pubID == "" {
+		return false
+	}
+	if _, ok := UserID(c); ok {
+		return true
+	}
+	dbID, err := a.lookupDBID(c.Request.Context(), pubID)
+	if err != nil || dbID < 1 {
+		abortUnauthorized(c, "unknown user")
+		return true
+	}
+	SetUserID(c, dbID)
+	return true
+}
+
+func (a *hybridUserAuth) lookupDBID(ctx context.Context, publicID string) (int64, error) {
+	a.mu.RLock()
+	id, ok := a.dbIDMap[publicID]
+	a.mu.RUnlock()
+	if ok {
+		return id, nil
+	}
+	id, err := a.resolveDBID(ctx, publicID)
+	if err != nil || id < 1 {
+		return id, err
+	}
+	a.mu.Lock()
+	if len(a.dbIDMap) >= maxDBIDCacheEntries {
+		clear(a.dbIDMap)
+	}
+	a.dbIDMap[publicID] = id
+	a.mu.Unlock()
+	return id, nil
+}
+
 func (a *hybridUserAuth) authenticateJWT(c *gin.Context, token string) bool {
 	user, err := a.sessions.Authenticate(c.Request.Context(), token)
 	if err != nil {
@@ -108,7 +170,7 @@ func (a *hybridUserAuth) authenticateJWT(c *gin.Context, token string) bool {
 		c.Abort()
 		return false
 	}
-	dbID, err := a.resolveDBID(c.Request.Context(), user.ID)
+	dbID, err := a.lookupDBID(c.Request.Context(), user.ID)
 	if err != nil || dbID < 1 {
 		abortUnauthorized(c, "unknown user")
 		return false

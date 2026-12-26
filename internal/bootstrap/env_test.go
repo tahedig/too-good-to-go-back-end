@@ -292,3 +292,43 @@ func TestCORSOriginRules(t *testing.T) {
 		}
 	}
 }
+
+func TestSentryConfigRules(t *testing.T) {
+	t.Chdir(t.TempDir())
+	for _, k := range []string{"APP_ENV", "SENTRY_DSN", "SENTRY_ENVIRONMENT", "SENTRY_TRACES_SAMPLE_RATE", "SENTRY_DEBUG", "SENTRY_SEND_DEFAULT_PII"} {
+		t.Setenv(k, "")
+		os.Unsetenv(k)
+	}
+
+	cfg, err := LoadConfig()
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if cfg.SentryDSN != "" || cfg.SentryEnvironment != EnvDevelopment || cfg.SentryTracesSampleRate != 0 || cfg.SentryDebug || cfg.SentrySendDefaultPII {
+		t.Fatalf("unexpected Sentry defaults: %+v", cfg)
+	}
+
+	t.Setenv("SENTRY_DSN", "https://public@sentry.example.com/1")
+	t.Setenv("SENTRY_ENVIRONMENT", "qa")
+	t.Setenv("SENTRY_TRACES_SAMPLE_RATE", "0.25")
+	t.Setenv("SENTRY_DEBUG", "true")
+	t.Setenv("SENTRY_SEND_DEFAULT_PII", "true")
+	cfg, err = LoadConfig()
+	if err != nil {
+		t.Fatalf("unexpected error with valid Sentry config: %v", err)
+	}
+	if cfg.SentryDSN != "https://public@sentry.example.com/1" ||
+		cfg.SentryEnvironment != "qa" ||
+		cfg.SentryTracesSampleRate != 0.25 ||
+		!cfg.SentryDebug ||
+		!cfg.SentrySendDefaultPII {
+		t.Fatalf("unexpected Sentry config: %+v", cfg)
+	}
+
+	for _, bad := range []string{"-0.1", "1.5", "abc"} {
+		t.Setenv("SENTRY_TRACES_SAMPLE_RATE", bad)
+		if _, err := LoadConfig(); err == nil || !strings.Contains(err.Error(), "SENTRY_TRACES_SAMPLE_RATE") {
+			t.Errorf("SENTRY_TRACES_SAMPLE_RATE=%q must be refused, got %v", bad, err)
+		}
+	}
+}

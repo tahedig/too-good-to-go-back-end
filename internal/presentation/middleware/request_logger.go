@@ -18,6 +18,21 @@ func RequestLogger(log *slog.Logger) gin.HandlerFunc {
 		c.Next()
 
 		status := c.Writer.Status()
+		level := slog.LevelInfo
+		switch {
+		case status >= http.StatusInternalServerError:
+			level = slog.LevelError
+		case status >= http.StatusBadRequest:
+			level = slog.LevelWarn
+		case c.Request.URL.Path == bootstrap.HealthPath:
+			level = slog.LevelDebug // probes hit this constantly
+		}
+
+		ctx := c.Request.Context()
+		if !log.Enabled(ctx, level) {
+			return
+		}
+
 		attrs := []slog.Attr{
 			slog.String("request_id", c.GetString(bootstrap.CtxKeyRequestID)),
 			slog.String("method", c.Request.Method),
@@ -33,16 +48,6 @@ func RequestLogger(log *slog.Logger) gin.HandlerFunc {
 			attrs = append(attrs, slog.String("user_id", uid))
 		}
 
-		level := slog.LevelInfo
-		switch {
-		case status >= http.StatusInternalServerError:
-			level = slog.LevelError
-		case status >= http.StatusBadRequest:
-			level = slog.LevelWarn
-		case c.Request.URL.Path == bootstrap.HealthPath:
-			level = slog.LevelDebug // probes hit this constantly
-		}
-
-		log.LogAttrs(c.Request.Context(), level, "http request", attrs...)
+		log.LogAttrs(ctx, level, "http request", attrs...)
 	}
 }

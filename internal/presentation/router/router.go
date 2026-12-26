@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 
+	sentrygin "github.com/getsentry/sentry-go/gin"
 	"github.com/gin-gonic/gin"
 
 	swaggerFiles "github.com/swaggo/files"
@@ -34,6 +35,7 @@ type Handlers struct {
 	Reservation  handlerinterface.ReservationHandler
 	Profile      handlerinterface.ProfileHandler
 	Location     handlerinterface.LocationHandler
+	StoreComment handlerinterface.StoreCommentHandler
 	StoreReview  handlerinterface.StoreReviewHandler
 	// VendorApproval serves the admin panel's store review (/admin/vendors).
 	VendorApproval handlerinterface.VendorApprovalHandler
@@ -72,13 +74,16 @@ func New(
 	}
 
 	// Order matters: the logger sits outside Recover so panics are logged
-	// with their final 500 status.
+	// with their final 500 status, and sentrygin sits inside Recover with
+	// Repanic: true so panics are captured by Sentry before Recover writes 500.
 	r.Use(
 		middleware.RequestID(),
 		middleware.RequestLogger(log),
 		errHandler.Recover(),
+		sentrygin.New(sentrygin.Options{Repanic: true}),
 		errHandler.Handle(),
 		middleware.SecurityHeaders(),
+		middleware.Gzip(),
 	)
 	// Before routing, so preflights for any path are answered here.
 	if len(cfg.CORSAllowedOrigins) > 0 {
@@ -171,10 +176,11 @@ func New(
 		r.GET("/orders", authMW.Authenticate(), h.Order.ListMyOrders)
 	}
 
-	// Customer reservation checkout (TEAM-49).
+	// Customer reservation checkout (TEAM-49) and confirmation (TEAM-51).
 	if h.Reservation != nil {
 		reservations := r.Group("/reservations", authMW.Authenticate())
 		reservations.POST("", h.Reservation.CreateReservation)
+		reservations.GET("/:id", h.Reservation.GetReservation)
 	}
 
 	// Admin only: every /admin route needs a valid token with the admin role.
@@ -244,6 +250,7 @@ func New(
 	}
 
 	registerCatalogue(r, h, authMW)
+	registerStoreComments(r, h.StoreComment, authMW)
 	registerStoreReviews(r, h.StoreReview, authMW)
 
 	return r, nil

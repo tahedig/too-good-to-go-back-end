@@ -12,12 +12,15 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
 	"time"
+
+	"github.com/getsentry/sentry-go"
 
 	"github.com/tahedig/too-good-to-go/backend/internal/bootstrap"
 	"github.com/tahedig/too-good-to-go/backend/internal/injector"
@@ -45,6 +48,11 @@ func run() error {
 		"version", version,
 	)
 	slog.SetDefault(log)
+
+	if err := initSentry(cfg, version, log); err != nil {
+		return err
+	}
+	defer sentry.Flush(2 * time.Second)
 
 	app, cleanup, err := injector.InitializeApp(cfg, log, version)
 	if err != nil {
@@ -92,4 +100,37 @@ func run() error {
 
 	log.Info("server stopped")
 	return nil
+}
+
+func initSentry(cfg *bootstrap.Config, version string, log *slog.Logger) error {
+	if cfg.SentryDSN == "" {
+		log.Info("sentry disabled: SENTRY_DSN is not set")
+		return nil
+	}
+	err := sentry.Init(sentry.ClientOptions{
+		Dsn:                   cfg.SentryDSN,
+		Environment:           cfg.SentryEnvironment,
+		Release:               bootstrap.AppName + "@" + version,
+		EnableTracing:         cfg.SentryTracesSampleRate > 0,
+		TracesSampleRate:      cfg.SentryTracesSampleRate,
+		Debug:                 cfg.SentryDebug,
+		SendDefaultPII:        cfg.SentrySendDefaultPII,
+		AttachStacktrace:      true,
+		BeforeSend:            scrubSentryEvent,
+		BeforeSendTransaction: scrubSentryEvent,
+	})
+	if err != nil {
+		return fmt.Errorf("init sentry: %w", err)
+	}
+	log.Info("sentry initialized", "environment", cfg.SentryEnvironment, "traces_sample_rate", cfg.SentryTracesSampleRate)
+	return nil
+}
+
+func scrubSentryEvent(event *sentry.Event, _ *sentry.EventHint) *sentry.Event {
+	if event != nil && event.Request != nil {
+		event.Request.Data = ""
+		event.Request.QueryString = ""
+		event.Request.Cookies = ""
+	}
+	return event
 }

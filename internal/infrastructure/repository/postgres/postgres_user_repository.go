@@ -131,6 +131,16 @@ type querier interface {
 	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
 }
 
+func highestRoleFromCodes(codes []string) enum.Role {
+	var best enum.Role
+	for _, code := range codes {
+		if role, ok := appRoleOf[code]; ok && roleRank[role] > roleRank[best] {
+			best = role
+		}
+	}
+	return best
+}
+
 // highestRole returns the strongest application role the user holds, or ""
 // when none of their database roles maps to one (no roles left, or only
 // support). Callers must refuse such users rather than guess a role.
@@ -143,24 +153,22 @@ func highestRole(ctx context.Context, q querier, userID int64) (enum.Role, error
 	if err != nil {
 		return "", fmt.Errorf("load user roles: %w", err)
 	}
-
-	var best enum.Role
-	for _, code := range codes {
-		if role, ok := appRoleOf[code]; ok && roleRank[role] > roleRank[best] {
-			best = role
-		}
-	}
-	return best, nil
+	return highestRoleFromCodes(codes), nil
 }
 
 const findByIDSQL = `
-SELECT id, public_id::text, phone, COALESCE(full_name, ''), COALESCE(location_name, ''), latitude, longitude, status::text, created_at
-FROM users
-WHERE public_id = $1::uuid`
+SELECT u.id, u.public_id::text, u.phone, COALESCE(u.full_name, ''), COALESCE(u.location_name, ''),
+       u.latitude, u.longitude, u.status::text, u.created_at,
+       COALESCE(array_agg(r.code) FILTER (WHERE r.code IS NOT NULL), '{}')
+FROM users u
+LEFT JOIN user_roles ur ON ur.user_id = u.id
+LEFT JOIN roles r ON r.id = ur.role_id
+WHERE u.public_id = $1::uuid
+GROUP BY u.id`
 
-// FindByID loads the current status and role of a user by public ID. It runs
-// on every authenticated request, so a suspended user or a revoked role takes
-// effect immediately instead of when the token expires.
+// FindByID loads the current status and role of a user by public ID in a single
+// query. It runs on every authenticated request, so a suspended user or a
+// revoked role takes effect immediately instead of when the token expires.
 func (r *userRepository) FindByID(ctx context.Context, id string) (*model.User, error) {
 	if !security.IsID(id) {
 		return nil, repository.ErrUserNotFound
@@ -170,8 +178,12 @@ func (r *userRepository) FindByID(ctx context.Context, id string) (*model.User, 
 		u         model.User
 		status    string
 		createdAt time.Time
+		roleCodes []string
 	)
-	err := r.pool.QueryRow(ctx, findByIDSQL, id).Scan(&dbID, &u.ID, &u.Phone, &u.FullName, &u.LocationName, &u.Latitude, &u.Longitude, &status, &createdAt)
+	err := r.pool.QueryRow(ctx, findByIDSQL, id).Scan(
+		&dbID, &u.ID, &u.Phone, &u.FullName, &u.LocationName,
+		&u.Latitude, &u.Longitude, &status, &createdAt, &roleCodes,
+	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, repository.ErrUserNotFound
 	}
@@ -180,9 +192,7 @@ func (r *userRepository) FindByID(ctx context.Context, id string) (*model.User, 
 	}
 	u.Status = model.UserStatus(status)
 	u.CreatedAt = createdAt.UTC()
-	if u.Role, err = highestRole(ctx, r.pool, dbID); err != nil {
-		return nil, err
-	}
+	u.Role = highestRoleFromCodes(roleCodes)
 	return &u, nil
 }
 

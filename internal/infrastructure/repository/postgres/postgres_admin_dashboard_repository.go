@@ -66,47 +66,55 @@ FROM orders`
 
 const adminRecentActivitySQL = `
 WITH feed AS (
-    SELECT 'store_application'::text AS activity_type,
-           s.public_id::text AS entity_id,
-           s.name AS title,
-           COALESCE(NULLIF(u.full_name, ''), u.phone, '') AS actor_name,
-           s.status::text AS status,
-           ''::text AS action,
-           NULL::bigint AS amount,
-           s.created_at AS occurred_at
-    FROM stores s
-    JOIN vendors v ON v.id = s.vendor_id
-    JOIN users u ON u.id = v.owner_user_id
-    WHERE s.deleted_at IS NULL
+    (SELECT 'store_application'::text AS activity_type,
+            s.public_id::text AS entity_id,
+            s.name AS title,
+            COALESCE(NULLIF(u.full_name, ''), u.phone, '') AS actor_name,
+            s.status::text AS status,
+            ''::text AS action,
+            NULL::bigint AS amount,
+            s.created_at AS occurred_at
+     FROM stores s
+     JOIN vendors v ON v.id = s.vendor_id
+     JOIN users u ON u.id = v.owner_user_id
+     WHERE s.deleted_at IS NULL
+       AND ($1::text[] IS NULL OR 'store_application' = ANY($1::text[]))
+     ORDER BY s.created_at DESC, s.public_id DESC
+     LIMIT $2)
     UNION ALL
-    SELECT 'store_decision'::text AS activity_type,
-           s.public_id::text AS entity_id,
-           s.name AS title,
-           COALESCE(NULLIF(a.full_name, ''), a.phone, '') AS actor_name,
-           h.to_status::text AS status,
-           h.action AS action,
-           NULL::bigint AS amount,
-           h.created_at AS occurred_at
-    FROM store_status_history h
-    JOIN stores s ON s.id = h.store_id
-    LEFT JOIN users a ON a.id = h.admin_id
-    WHERE s.deleted_at IS NULL
+    (SELECT 'store_decision'::text AS activity_type,
+            s.public_id::text AS entity_id,
+            s.name AS title,
+            COALESCE(NULLIF(a.full_name, ''), a.phone, '') AS actor_name,
+            h.to_status::text AS status,
+            h.action AS action,
+            NULL::bigint AS amount,
+            h.created_at AS occurred_at
+     FROM store_status_history h
+     JOIN stores s ON s.id = h.store_id
+     LEFT JOIN users a ON a.id = h.admin_id
+     WHERE s.deleted_at IS NULL
+       AND ($1::text[] IS NULL OR 'store_decision' = ANY($1::text[]))
+     ORDER BY h.created_at DESC, s.public_id DESC
+     LIMIT $2)
     UNION ALL
-    SELECT 'reservation'::text AS activity_type,
-           o.public_id::text AS entity_id,
-           s.name AS title,
-           COALESCE(NULLIF(u.full_name, ''), u.phone, '') AS actor_name,
-           o.status::text AS status,
-           ''::text AS action,
-           o.total_amount AS amount,
-           o.created_at AS occurred_at
-    FROM orders o
-    JOIN stores s ON s.id = o.store_id
-    JOIN users u ON u.id = o.user_id
+    (SELECT 'reservation'::text AS activity_type,
+            o.public_id::text AS entity_id,
+            s.name AS title,
+            COALESCE(NULLIF(u.full_name, ''), u.phone, '') AS actor_name,
+            o.status::text AS status,
+            ''::text AS action,
+            o.total_amount AS amount,
+            o.created_at AS occurred_at
+     FROM orders o
+     JOIN stores s ON s.id = o.store_id
+     JOIN users u ON u.id = o.user_id
+     WHERE ($1::text[] IS NULL OR 'reservation' = ANY($1::text[]))
+     ORDER BY o.created_at DESC, o.public_id DESC
+     LIMIT $2)
 )
 SELECT activity_type, entity_id, title, actor_name, status, action, amount, occurred_at
 FROM feed
-WHERE $1::text[] IS NULL OR activity_type = ANY($1::text[])
 ORDER BY occurred_at DESC, entity_id DESC
 LIMIT $2`
 

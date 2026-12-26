@@ -59,8 +59,8 @@ func TestRateLimiterSweepsOldKeys(t *testing.T) {
 		allow(l, k)
 	}
 	clock.advance(2 * time.Minute)
-	allow(l, "d")
-	if n := len(l.counters); n != 1 {
+	allow(l, "a")
+	if n := len(l.shards[fnv1aShard("a")].counters); n != 1 {
 		t.Fatalf("expired windows should be swept, %d counters left", n)
 	}
 }
