@@ -14,19 +14,31 @@ func registerStoreComments(r *gin.Engine, h handlerinterface.StoreCommentHandler
 		return
 	}
 
-	comments := r.Group("/stores/:id/comments")
-	comments.GET("", h.List)
-	comments.GET("/:commentId", h.Get)
-
-	if authMW == nil {
-		comments.Use(func(c *gin.Context) {
-			_ = c.Error(exception.NewUnauthorized("authentication required"))
-			c.Abort()
-		})
-	} else {
-		comments.Use(authMW.Authenticate(), authMW.RequireRoles(enum.RoleCustomer))
+	const path = "/stores/:id/comments"
+	read := r.Group(path)
+	if authMW != nil {
+		read.Use(authMW.OptionalAuthenticate())
 	}
-	comments.POST("", h.Create)
-	comments.PATCH("/:commentId", h.Update)
-	comments.DELETE("/:commentId", h.Delete)
+	read.GET("", h.List)
+	read.GET("/:commentId", h.Get)
+
+	write := r.Group(path)
+	deny := func(c *gin.Context) {
+		_ = c.Error(exception.NewUnauthorized("authentication required"))
+		c.Abort()
+	}
+	customer, participant, vendor := deny, deny, deny
+	if authMW != nil {
+		write.Use(authMW.Authenticate())
+		customer = authMW.RequireRoles(enum.RoleCustomer)
+		participant = authMW.RequireRoles(enum.RoleCustomer, enum.RoleVendor)
+		vendor = authMW.RequireRoles(enum.RoleVendor)
+	}
+	write.POST("", customer, h.Create)
+	write.PATCH("/:commentId", customer, h.Update)
+	write.DELETE("/:commentId", customer, h.Delete)
+	write.PUT("/:commentId/like", participant, h.Like)
+	write.DELETE("/:commentId/like", participant, h.Unlike)
+	write.POST("/:commentId/reports", participant, h.Report)
+	write.PUT("/:commentId/reply", vendor, h.Reply)
 }

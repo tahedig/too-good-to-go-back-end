@@ -1415,6 +1415,13 @@ definitions:
         example: از پیشخوان تحویل بگیرید.
         type: string
     type: object
+  dto.StoreCommentLikeResponse:
+    properties:
+      like_count:
+        type: integer
+      liked_by_viewer:
+        type: boolean
+    type: object
   dto.StoreCommentListResponse:
     properties:
       has_more:
@@ -1425,6 +1432,33 @@ definitions:
         type: array
       page:
         type: integer
+      total_count:
+        type: integer
+    type: object
+  dto.StoreCommentReplyResponse:
+    properties:
+      body:
+        type: string
+      created_at:
+        type: string
+      updated_at:
+        type: string
+    type: object
+  dto.StoreCommentReportRequest:
+    properties:
+      reason:
+        maxLength: 500
+        minLength: 1
+        type: string
+    required:
+    - reason
+    type: object
+  dto.StoreCommentReportResponse:
+    properties:
+      created_at:
+        type: string
+      id:
+        type: string
     type: object
   dto.StoreCommentRequest:
     properties:
@@ -1435,6 +1469,9 @@ definitions:
     type: object
   dto.StoreCommentResponse:
     properties:
+      author_display_name:
+        type: string
+        x-nullable: true
       author_id:
         type: string
       body:
@@ -1443,6 +1480,14 @@ definitions:
         type: string
       id:
         type: string
+      like_count:
+        type: integer
+      liked_by_viewer:
+        type: boolean
+      reply:
+        allOf:
+        - $ref: '#/definitions/dto.StoreCommentReplyResponse'
+        x-nullable: true
       updated_at:
         type: string
     type: object
@@ -4421,6 +4466,8 @@ paths:
       - stores
   /stores/{id}/comments:
     get:
+      description: Bearer authentication is optional. Guests receive liked_by_viewer
+        false. The total count covers all comments visible on the store.
       parameters:
       - description: Store UUID
         in: path
@@ -4450,6 +4497,9 @@ paths:
           description: Not Found
           schema:
             $ref: '#/definitions/dto.ErrorResponse'
+      security:
+      - BearerAuth: []
+      - {}
       summary: List comments for an approved store
       tags:
       - store-comments
@@ -4534,6 +4584,8 @@ paths:
       tags:
       - store-comments
     get:
+      description: Bearer authentication is optional. Guests receive liked_by_viewer
+        false.
       parameters:
       - description: Store UUID
         in: path
@@ -4560,6 +4612,9 @@ paths:
           description: Not Found
           schema:
             $ref: '#/definitions/dto.ErrorResponse'
+      security:
+      - BearerAuth: []
+      - {}
       summary: Get a comment for an approved store
       tags:
       - store-comments
@@ -4609,6 +4664,204 @@ paths:
       security:
       - BearerAuth: []
       summary: Edit a comment owned by the signed-in customer
+      tags:
+      - store-comments
+  /stores/{id}/comments/{commentId}/like:
+    delete:
+      description: An account with no like receives the current count and liked_by_viewer
+        false.
+      parameters:
+      - description: Store UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Comment UUID
+        in: path
+        name: commentId
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.StoreCommentLikeResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Remove a comment like as a signed-in customer or vendor
+      tags:
+      - store-comments
+    put:
+      description: Repeating this request keeps one like for the signed-in account.
+      parameters:
+      - description: Store UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Comment UUID
+        in: path
+        name: commentId
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.StoreCommentLikeResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Like a comment as a signed-in customer or vendor
+      tags:
+      - store-comments
+  /stores/{id}/comments/{commentId}/reply:
+    put:
+      consumes:
+      - application/json
+      description: The vendor who owns the store can create or replace its single
+        reply. The saved reply is public.
+      parameters:
+      - description: Store UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Comment UUID
+        in: path
+        name: commentId
+        required: true
+        type: string
+      - description: Reply body (1-2000 characters after trimming)
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/dto.StoreCommentRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.StoreCommentReplyResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "403":
+          description: 'FORBIDDEN: only the store owner may reply'
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Save the store owner's reply to a comment
+      tags:
+      - store-comments
+  /stores/{id}/comments/{commentId}/reports:
+    post:
+      consumes:
+      - application/json
+      description: Submit one report per account and comment. The reason is required
+        and must contain 1 to 500 characters after trimming.
+      parameters:
+      - description: Store UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Comment UUID
+        in: path
+        name: commentId
+        required: true
+        type: string
+      - description: Moderation reason
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/dto.StoreCommentReportRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/dto.StoreCommentReportResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "409":
+          description: 'CONFLICT: this account has already reported this comment'
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Report a comment as a signed-in customer or vendor
       tags:
       - store-comments
   /stores/{id}/offers:

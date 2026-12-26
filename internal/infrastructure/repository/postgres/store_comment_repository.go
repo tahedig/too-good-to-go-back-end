@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -20,45 +21,60 @@ func NewStoreCommentRepository(pool *pgxpool.Pool) repository.StoreCommentReposi
 }
 
 const visibleStoreCommentStore = `s.status = 'approved' AND s.deleted_at IS NULL`
-const storeCommentColumns = `c.public_id::text, u.public_id::text, c.body, c.created_at, c.updated_at`
+const visibleStoreCommentAuthor = "u.deleted_at IS NULL AND u.status <> 'deleted'"
 
-func (r *storeCommentRepository) List(ctx context.Context, storeID string, limit int, offset int64) ([]model.StoreComment, error) {
-	rows, err := r.pool.Query(ctx, `
-		SELECT `+storeCommentColumns+`
-		FROM stores s
-		JOIN store_comments c ON c.store_id = s.id
-		JOIN users u ON u.id = c.author_id AND u.deleted_at IS NULL AND u.status <> 'deleted'
-		WHERE s.public_id = $1 AND `+visibleStoreCommentStore+`
-		ORDER BY c.created_at DESC, c.public_id DESC
-		LIMIT $2 OFFSET $3`, storeID, limit, offset)
-	if err != nil {
-		return nil, err
-	}
-	comments, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (model.StoreComment, error) {
-		return scanStoreComment(row)
+const storeCommentColumns = `c.public_id::text, u.public_id::text, c.body, c.created_at, c.updated_at,
+	NULLIF(btrim(u.full_name), ''),
+	(SELECT count(*) FROM store_comment_likes l WHERE l.comment_id = c.public_id),
+	EXISTS (SELECT 1 FROM store_comment_likes l WHERE l.comment_id = c.public_id AND l.user_id = viewer.id),
+	reply.body, reply.created_at, reply.updated_at`
+
+func (r *storeCommentRepository) List(ctx context.Context, storeID, viewerID string, limit int, offset int64) (model.StoreCommentPage, error) {
+	var page model.StoreCommentPage
+	err := pgx.BeginTxFunc(ctx, r.pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+		var id int64
+		err := tx.QueryRow(ctx, `
+			SELECT s.id,
+			  (SELECT count(*) FROM store_comments c
+			   JOIN users u ON u.id = c.author_id AND `+visibleStoreCommentAuthor+`
+			   WHERE c.store_id = s.id)
+			FROM stores s WHERE s.public_id = $1 AND `+visibleStoreCommentStore, storeID).Scan(&id, &page.TotalCount)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return repository.ErrStoreCommentNotFound
+		}
+		if err != nil {
+			return err
+		}
+
+		rows, err := tx.Query(ctx, `
+			SELECT `+storeCommentColumns+`
+			FROM store_comments c
+			JOIN users u ON u.id = c.author_id AND `+visibleStoreCommentAuthor+`
+			LEFT JOIN users viewer ON viewer.public_id = NULLIF($2, '')::uuid
+			LEFT JOIN store_comment_replies reply ON reply.comment_id = c.public_id
+			WHERE c.store_id = $1
+			ORDER BY c.created_at DESC, c.public_id DESC
+			LIMIT $3 OFFSET $4`, id, viewerID, limit, offset)
+		if err != nil {
+			return err
+		}
+		page.Items, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (model.StoreComment, error) {
+			return scanStoreComment(row)
+		})
+		return err
 	})
-	if err != nil || len(comments) != 0 {
-		return comments, err
-	}
-
-	// An empty page is distinct from an unavailable store.
-	var exists bool
-	err = r.pool.QueryRow(ctx, `
-		SELECT EXISTS (SELECT 1 FROM stores s WHERE s.public_id = $1 AND `+visibleStoreCommentStore+`)`,
-		storeID).Scan(&exists)
-	if err == nil && !exists {
-		err = repository.ErrStoreCommentNotFound
-	}
-	return comments, err
+	return page, err
 }
 
-func (r *storeCommentRepository) Get(ctx context.Context, storeID, commentID string) (model.StoreComment, error) {
+func (r *storeCommentRepository) Get(ctx context.Context, storeID, commentID, viewerID string) (model.StoreComment, error) {
 	return scanStoreComment(r.pool.QueryRow(ctx, `
 		SELECT `+storeCommentColumns+`
 		FROM stores s
 		JOIN store_comments c ON c.store_id = s.id
-		JOIN users u ON u.id = c.author_id AND u.deleted_at IS NULL AND u.status <> 'deleted'
-		WHERE s.public_id = $1 AND c.public_id = $2 AND `+visibleStoreCommentStore, storeID, commentID))
+		JOIN users u ON u.id = c.author_id AND `+visibleStoreCommentAuthor+`
+		LEFT JOIN users viewer ON viewer.public_id = NULLIF($3, '')::uuid
+		LEFT JOIN store_comment_replies reply ON reply.comment_id = c.public_id
+		WHERE s.public_id = $1 AND c.public_id = $2 AND `+visibleStoreCommentStore, storeID, commentID, viewerID))
 }
 
 func (r *storeCommentRepository) Create(ctx context.Context, storeID, authorID, body string) (model.StoreComment, error) {
@@ -72,17 +88,25 @@ func (r *storeCommentRepository) Create(ctx context.Context, storeID, authorID, 
 			RETURNING *
 		)
 		SELECT `+storeCommentColumns+`
-		FROM inserted c JOIN users u ON u.id = c.author_id`, storeID, authorID, body))
+		FROM inserted c JOIN users u ON u.id = c.author_id
+		JOIN users viewer ON viewer.id = c.author_id
+		LEFT JOIN store_comment_replies reply ON reply.comment_id = c.public_id`, storeID, authorID, body))
 }
 
 func (r *storeCommentRepository) Update(ctx context.Context, storeID, commentID, authorID, body string) (model.StoreComment, error) {
 	return scanStoreComment(r.pool.QueryRow(ctx, `
-		UPDATE store_comments c SET body = $4
-		FROM stores s, users u
-		WHERE c.store_id = s.id AND c.author_id = u.id
-		  AND s.public_id = $1 AND c.public_id = $2 AND u.public_id = $3
-		  AND `+visibleStoreCommentStore+` AND u.status = 'active' AND u.deleted_at IS NULL
-		RETURNING `+storeCommentColumns, storeID, commentID, authorID, body))
+		WITH updated AS (
+			UPDATE store_comments c SET body = $4
+			FROM stores s, users u
+			WHERE c.store_id = s.id AND c.author_id = u.id
+			  AND s.public_id = $1 AND c.public_id = $2 AND u.public_id = $3
+			  AND `+visibleStoreCommentStore+` AND u.status = 'active' AND u.deleted_at IS NULL
+			RETURNING c.*
+		)
+		SELECT `+storeCommentColumns+`
+		FROM updated c JOIN users u ON u.id = c.author_id
+		JOIN users viewer ON viewer.id = c.author_id
+		LEFT JOIN store_comment_replies reply ON reply.comment_id = c.public_id`, storeID, commentID, authorID, body))
 }
 
 func (r *storeCommentRepository) Delete(ctx context.Context, storeID, commentID, authorID string) error {
@@ -99,7 +123,14 @@ func (r *storeCommentRepository) Delete(ctx context.Context, storeID, commentID,
 
 func scanStoreComment(row pgx.Row) (model.StoreComment, error) {
 	var c model.StoreComment
-	err := row.Scan(&c.ID, &c.AuthorID, &c.Body, &c.CreatedAt, &c.UpdatedAt)
+	var replyBody *string
+	var replyCreatedAt, replyUpdatedAt *time.Time
+	err := row.Scan(&c.ID, &c.AuthorID, &c.Body, &c.CreatedAt, &c.UpdatedAt,
+		&c.AuthorDisplayName, &c.LikeCount, &c.LikedByViewer, &replyBody, &replyCreatedAt, &replyUpdatedAt)
+	// All reply fields are non-null when the joined row exists.
+	if err == nil && replyBody != nil {
+		c.Reply = &model.StoreCommentReply{Body: *replyBody, CreatedAt: *replyCreatedAt, UpdatedAt: *replyUpdatedAt}
+	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = repository.ErrStoreCommentNotFound
 	}
