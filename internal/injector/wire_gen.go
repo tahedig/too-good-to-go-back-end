@@ -51,6 +51,7 @@ func InitializeApp(cfg *bootstrap.Config, log *slog.Logger, version string) (*Ap
 	locationService := service.NewLocationService(locationLookupProvider)
 	locationHandler := handler.NewLocationHandler(locationService)
 	storeCommentHandler := provideStoreCommentHandler(injectorDatabase)
+	storeReviewHandler := provideStoreReviewHandler(injectorDatabase)
 	orderRepository := provideOrderRepository(injectorDatabase)
 	orderService := service.NewOrderService(orderRepository)
 	orderHandler := handler.NewOrderHandler(orderService)
@@ -95,7 +96,7 @@ func InitializeApp(cfg *bootstrap.Config, log *slog.Logger, version string) (*Ap
 	offerRepository := provideOfferRepository(injectorDatabase)
 	publicStoreService := providePublicStoreService(storeRepository, offerRepository)
 	publicStoreHandler := providePublicStoreHandler(publicStoreService)
-	handlers := provideHandlers(healthHandler, authHandler, catalogueHandler, userAuth, protectedHandler, profileHandler, locationHandler, storeCommentHandler, orderHandler, reservationHandler, vendorApprovalHandler, vendorDashboardHandler, vendorOfferHandler, vendorFinanceHandler, vendorMediaHandler, adminDashboardHandler, adminStoreHandler, adminStoreManagementHandler, adminGlobalHandler, adminPanelHandler, storeHandler, storeRequestHandler, publicStoreHandler)
+	handlers := provideHandlers(healthHandler, authHandler, catalogueHandler, userAuth, protectedHandler, profileHandler, locationHandler, storeCommentHandler, storeReviewHandler, orderHandler, reservationHandler, vendorApprovalHandler, vendorDashboardHandler, vendorOfferHandler, vendorFinanceHandler, vendorMediaHandler, adminDashboardHandler, adminStoreHandler, adminStoreManagementHandler, adminGlobalHandler, adminPanelHandler, storeHandler, storeRequestHandler, publicStoreHandler)
 	engine, err := router.New(cfg, log, errorHandler, authMiddleware, rateLimiter, handlers)
 	if err != nil {
 		cleanup2()
