@@ -3,12 +3,62 @@ package postgres
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/tahedig/too-good-to-go/backend/internal/domain/model"
 	"github.com/tahedig/too-good-to-go/backend/internal/domain/repository"
 )
+
+func TestPostgresRepairStoreReviewsMigration(t *testing.T) {
+	f := newAdminPGFixture(t)
+	ctx := context.Background()
+	repo := NewStoreReviewRepository(f.pool)
+
+	// Simulate staging after later migrations ran without creating store_reviews.
+	if _, err := f.pool.Exec(ctx, "DROP TABLE store_reviews"); err != nil {
+		t.Fatal(err)
+	}
+	if err := VerifySchema(ctx, f.pool); !errors.Is(err, ErrSchemaMissing) {
+		t.Fatalf("missing reviews table: got %v, want %v", err, ErrSchemaMissing)
+	}
+
+	apply := func(direction string) {
+		t.Helper()
+		path := filepath.Join("..", "..", "..", "..", "migrations", "000027_repair_store_reviews."+direction+".sql")
+		sql, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.pool.Exec(ctx, string(sql)); err != nil {
+			t.Fatalf("repair migration %s: %v", direction, err)
+		}
+	}
+
+	apply("up")
+	if err := VerifySchema(ctx, f.pool); err != nil {
+		t.Fatalf("verify repaired schema: %v", err)
+	}
+	page, err := repo.List(ctx, f.storePublicID, 20, 0)
+	if err != nil || len(page.Items) != 0 || page.RatingCount != 0 {
+		t.Fatalf("unexpected empty review page: %+v, %v", page, err)
+	}
+
+	_, orderID := f.order(f.customerID, f.storeID, "completed", 10000, time.Now())
+	review, err := repo.Create(ctx, orderID, f.customerPublicID, 5, "Restored reviews work")
+	if err != nil {
+		t.Fatalf("create a review after repair: %v", err)
+	}
+	apply("down")
+	apply("up")
+
+	got, err := repo.Get(ctx, orderID, f.customerPublicID)
+	if err != nil || got != review {
+		t.Fatalf("review was not preserved: got %+v, %v, want %+v", got, err, review)
+	}
+}
 
 func TestPostgresStoreReviews(t *testing.T) {
 	f := newAdminPGFixture(t)
