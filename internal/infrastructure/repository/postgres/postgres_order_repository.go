@@ -155,11 +155,12 @@ func (r *orderRepository) GetActiveStoreByVendorUser(ctx context.Context, vendor
 	}
 
 	const query = `
-SELECT s.public_id::text, s.name, s.address_line, COALESCE(s.phone, ''), s.is_active
+SELECT s.public_id::text, s.name, s.address_line, COALESCE(s.phone, ''), s.status = 'approved'
 FROM stores s
-JOIN users u ON u.id = s.vendor_id
+JOIN vendors v ON v.id = s.vendor_id
+JOIN users u ON u.id = v.owner_user_id
 WHERE u.public_id = $1::uuid AND s.deleted_at IS NULL
-ORDER BY s.is_active DESC, s.created_at DESC
+ORDER BY (s.status = 'approved') DESC, s.created_at DESC, s.id DESC
 LIMIT 1`
 
 	var s model.VendorStoreActive
@@ -193,12 +194,13 @@ func (r *orderRepository) ListVendorOrders(ctx context.Context, vendorUserID str
 	const query = `
 WITH filtered AS (
     SELECT o.id, o.public_id::text, o.status::text, o.items_total, o.pickup_code, o.completed_at, o.created_at,
-           u.public_id::text AS cust_id, u.full_name AS cust_name, u.phone AS cust_phone,
+           u.public_id::text AS cust_id, COALESCE(u.full_name, '') AS cust_name, COALESCE(u.phone, '') AS cust_phone,
            it.offer_public_id, it.title_snapshot, it.image_url, it.quantity, it.unit_price,
            it.pickup_start, it.pickup_end
     FROM orders o
     JOIN stores s ON s.id = o.store_id
-    JOIN users v ON v.id = s.vendor_id
+    JOIN vendors v ON v.id = s.vendor_id
+    JOIN users owner ON owner.id = v.owner_user_id
     JOIN users u ON u.id = o.user_id
     LEFT JOIN LATERAL (
         SELECT f.public_id::text AS offer_public_id, oi.title_snapshot, f.image_url,
@@ -209,7 +211,7 @@ WITH filtered AS (
         ORDER BY oi.id ASC
         LIMIT 1
     ) it ON true
-    WHERE v.public_id = $1::uuid AND s.deleted_at IS NULL
+    WHERE owner.public_id = $1::uuid AND s.deleted_at IS NULL
       AND ($2::text = '' OR TO_CHAR(COALESCE(it.pickup_start, o.created_at) AT TIME ZONE 'UTC', 'YYYY-MM-DD') = $2)
       AND ($3::text[] IS NULL OR o.status::text = ANY($3::text[]))
 )
@@ -325,13 +327,14 @@ func (r *orderRepository) GetVendorOrderByID(ctx context.Context, vendorUserID s
 
 	const query = `
 SELECT o.id, o.public_id::text, o.status::text, o.items_total, o.pickup_code, o.completed_at, o.created_at,
-       u.public_id::text AS cust_id, u.full_name AS cust_name, u.phone AS cust_phone,
+       u.public_id::text AS cust_id, COALESCE(u.full_name, '') AS cust_name, COALESCE(u.phone, '') AS cust_phone,
        COALESCE(it.offer_public_id, ''), COALESCE(it.title_snapshot, ''), COALESCE(it.image_url, ''),
        COALESCE(it.quantity, 1), COALESCE(it.unit_price, o.items_total),
        it.pickup_start, it.pickup_end
 FROM orders o
 JOIN stores s ON s.id = o.store_id
-JOIN users v ON v.id = s.vendor_id
+JOIN vendors v ON v.id = s.vendor_id
+JOIN users owner ON owner.id = v.owner_user_id
 JOIN users u ON u.id = o.user_id
 LEFT JOIN LATERAL (
     SELECT f.public_id::text AS offer_public_id, oi.title_snapshot, f.image_url,
@@ -342,7 +345,7 @@ LEFT JOIN LATERAL (
     ORDER BY oi.id ASC
     LIMIT 1
 ) it ON true
-WHERE v.public_id = $1::uuid AND s.deleted_at IS NULL
+WHERE owner.public_id = $1::uuid AND s.deleted_at IS NULL
   AND (o.public_id::text = $2 OR o.id::text = $2)
 LIMIT 1`
 
@@ -438,14 +441,15 @@ SELECT
     COALESCE(SUM(CASE WHEN o.status IN ('paid', 'ready', 'completed') THEN o.items_total ELSE 0 END), 0) AS total_revenue
 FROM orders o
 JOIN stores s ON s.id = o.store_id
-JOIN users v ON v.id = s.vendor_id
+JOIN vendors v ON v.id = s.vendor_id
+JOIN users owner ON owner.id = v.owner_user_id
 LEFT JOIN LATERAL (
     SELECT SUM(oi.quantity) AS quantity, MIN(f.pickup_start) AS pickup_start
     FROM order_items oi
     JOIN offers f ON f.id = oi.offer_id
     WHERE oi.order_id = o.id
 ) it ON true
-WHERE v.public_id = $1::uuid AND s.deleted_at IS NULL
+WHERE owner.public_id = $1::uuid AND s.deleted_at IS NULL
   AND TO_CHAR(COALESCE(it.pickup_start, o.created_at) AT TIME ZONE 'UTC', 'YYYY-MM-DD') = $2`
 
 	var (
@@ -486,11 +490,12 @@ func (r *orderRepository) VerifyPickup(ctx context.Context, vendorUserID string,
 	defer tx.Rollback(ctx)
 
 	const selectQuery = `
-SELECT o.id, o.public_id::text, o.status::text, o.pickup_code, v.id AS vendor_id
+SELECT o.id, o.public_id::text, o.status::text, o.pickup_code, owner.id
 FROM orders o
 JOIN stores s ON s.id = o.store_id
-JOIN users v ON v.id = s.vendor_id
-WHERE v.public_id = $1::uuid AND s.deleted_at IS NULL
+JOIN vendors v ON v.id = s.vendor_id
+JOIN users owner ON owner.id = v.owner_user_id
+WHERE owner.public_id = $1::uuid AND s.deleted_at IS NULL
   AND (o.public_id::text = $2 OR o.id::text = $2)
 FOR UPDATE OF o`
 
@@ -499,11 +504,11 @@ FOR UPDATE OF o`
 		orderPublicID  string
 		statusStr      string
 		dbPickupCode   string
-		vendorNumID    int64
+		actorUserID    int64
 	)
 
 	err = tx.QueryRow(ctx, selectQuery, vendorUserID, orderID).Scan(
-		&orderNumericID, &orderPublicID, &statusStr, &dbPickupCode, &vendorNumID,
+		&orderNumericID, &orderPublicID, &statusStr, &dbPickupCode, &actorUserID,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -526,7 +531,7 @@ FOR UPDATE OF o`
 
 	now := time.Now().UTC()
 
-	if _, err = tx.Exec(ctx, `SELECT set_config('app.user_id', $1::text, true)`, vendorNumID); err != nil {
+	if _, err = tx.Exec(ctx, `SELECT set_config('app.user_id', $1::bigint::text, true)`, actorUserID); err != nil {
 		return nil, fmt.Errorf("set actor user_id: %w", err)
 	}
 
@@ -535,7 +540,7 @@ UPDATE orders
 SET status = 'completed', confirmed_by = $1, completed_at = $2, updated_at = $2
 WHERE id = $3`
 
-	_, err = tx.Exec(ctx, updateQuery, vendorNumID, now, orderNumericID)
+	_, err = tx.Exec(ctx, updateQuery, actorUserID, now, orderNumericID)
 	if err != nil {
 		return nil, fmt.Errorf("update order completed: %w", err)
 	}
@@ -565,11 +570,12 @@ func (r *orderRepository) UpdateVendorOrderStatus(ctx context.Context, vendorUse
 	defer tx.Rollback(ctx)
 
 	const selectQuery = `
-SELECT o.id, o.public_id::text, o.status::text, v.id AS vendor_id
+SELECT o.id, o.public_id::text, o.status::text, owner.id
 FROM orders o
 JOIN stores s ON s.id = o.store_id
-JOIN users v ON v.id = s.vendor_id
-WHERE v.public_id = $1::uuid AND s.deleted_at IS NULL
+JOIN vendors v ON v.id = s.vendor_id
+JOIN users owner ON owner.id = v.owner_user_id
+WHERE owner.public_id = $1::uuid AND s.deleted_at IS NULL
   AND (o.public_id::text = $2 OR o.id::text = $2)
 FOR UPDATE OF o`
 
@@ -577,11 +583,11 @@ FOR UPDATE OF o`
 		orderNumericID int64
 		orderPublicID  string
 		statusStr      string
-		vendorNumID    int64
+		actorUserID    int64
 	)
 
 	err = tx.QueryRow(ctx, selectQuery, vendorUserID, orderID).Scan(
-		&orderNumericID, &orderPublicID, &statusStr, &vendorNumID,
+		&orderNumericID, &orderPublicID, &statusStr, &actorUserID,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -595,7 +601,7 @@ FOR UPDATE OF o`
 		return nil, exception.ErrInvalidOrderTransition
 	}
 
-	if _, err = tx.Exec(ctx, `SELECT set_config('app.user_id', $1::text, true)`, vendorNumID); err != nil {
+	if _, err = tx.Exec(ctx, `SELECT set_config('app.user_id', $1::bigint::text, true)`, actorUserID); err != nil {
 		return nil, fmt.Errorf("set actor user_id: %w", err)
 	}
 
