@@ -232,7 +232,7 @@ var ErrSchemaMissing = errors.New("database schema is missing or outdated: apply
 // requiredTables are the tables the repositories read or write.
 var requiredTables = []string{
 	"users", "roles", "user_roles",
-	"stores", "offers", "orders", "order_items", "payments",
+	"stores", "offers", "orders", "order_items", "payments", "store_reviews",
 	"store_status_history", "subscription_plans", "vendor_subscriptions",
 	"payout_requests", "category_commission_overrides", "support_tickets",
 	"support_ticket_messages", "admin_activity_log", "platform_settings",
