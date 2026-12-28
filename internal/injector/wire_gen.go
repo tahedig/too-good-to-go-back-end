@@ -48,6 +48,8 @@ func InitializeApp(cfg *bootstrap.Config, log *slog.Logger, version string) (*Ap
 	profileService := provideProfileService(userRepository)
 	profileHandler := handler.NewProfileHandler(profileService)
 	accountPreferencesHandler := provideAccountPreferencesHandler(injectorDatabase)
+	notificationWorker := provideNotificationWorker(injectorDatabase, log)
+	notificationHandler := provideNotificationHandler(notificationWorker)
 	locationLookupProvider := provideLocationLookupProvider(cfg)
 	locationService := service.NewLocationService(locationLookupProvider)
 	locationHandler := handler.NewLocationHandler(locationService)
@@ -97,14 +99,14 @@ func InitializeApp(cfg *bootstrap.Config, log *slog.Logger, version string) (*Ap
 	offerRepository := provideOfferRepository(injectorDatabase)
 	publicStoreService := providePublicStoreService(storeRepository, offerRepository)
 	publicStoreHandler := providePublicStoreHandler(publicStoreService)
-	handlers := provideHandlers(healthHandler, authHandler, catalogueHandler, userAuth, protectedHandler, profileHandler, accountPreferencesHandler, locationHandler, storeCommentHandler, storeReviewHandler, orderHandler, reservationHandler, vendorApprovalHandler, vendorDashboardHandler, vendorOfferHandler, vendorFinanceHandler, vendorMediaHandler, adminDashboardHandler, adminStoreHandler, adminStoreManagementHandler, adminGlobalHandler, adminPanelHandler, storeHandler, storeRequestHandler, publicStoreHandler)
+	handlers := provideHandlers(healthHandler, authHandler, catalogueHandler, userAuth, protectedHandler, profileHandler, accountPreferencesHandler, notificationHandler, locationHandler, storeCommentHandler, storeReviewHandler, orderHandler, reservationHandler, vendorApprovalHandler, vendorDashboardHandler, vendorOfferHandler, vendorFinanceHandler, vendorMediaHandler, adminDashboardHandler, adminStoreHandler, adminStoreManagementHandler, adminGlobalHandler, adminPanelHandler, storeHandler, storeRequestHandler, publicStoreHandler)
 	engine, err := router.New(cfg, log, errorHandler, authMiddleware, rateLimiter, handlers)
 	if err != nil {
 		cleanup2()
 		cleanup()
 		return nil, nil, err
 	}
-	app := newApp(engine, healthService)
+	app := newApp(engine, healthService, notificationWorker)
 	return app, func() {
 		cleanup2()
 		cleanup()

@@ -35,6 +35,7 @@ type Handlers struct {
 	Reservation        handlerinterface.ReservationHandler
 	Profile            handlerinterface.ProfileHandler
 	AccountPreferences handlerinterface.AccountPreferencesHandler
+	Notifications      handlerinterface.NotificationHandler
 	Location           handlerinterface.LocationHandler
 	StoreComment       handlerinterface.StoreCommentHandler
 	StoreReview        handlerinterface.StoreReviewHandler
@@ -175,6 +176,10 @@ func New(
 		account := r.Group("/account", authMW.Authenticate())
 		account.GET("/preferences", h.AccountPreferences.Get)
 		account.PATCH("/preferences", h.AccountPreferences.Update)
+	}
+
+	if h.Notifications != nil {
+		r.GET("/account/notifications", authMW.Authenticate(), h.Notifications.List)
 	}
 
 	// Any signed-in user may list their own orders: a vendor or admin can

@@ -32,16 +32,17 @@ import (
 )
 
 type App struct {
-	Router *gin.Engine
-	Health serviceinterface.HealthService
+	Router        *gin.Engine
+	Health        serviceinterface.HealthService
+	Notifications *postgres.NotificationWorker
 }
 
 func provideTokenManager(cfg *bootstrap.Config) serviceinterface.TokenManager {
 	return token.NewJWTManager(cfg.JWTSecret, cfg.JWTIssuer, cfg.JWTAccessTTL)
 }
 
-func newApp(r *gin.Engine, health serviceinterface.HealthService) *App {
-	return &App{Router: r, Health: health}
+func newApp(r *gin.Engine, health serviceinterface.HealthService, notifications *postgres.NotificationWorker) *App {
+	return &App{Router: r, Health: health, Notifications: notifications}
 }
 
 // storage is everything that moves from memory to Redis when REDIS_URL is set.
@@ -377,6 +378,7 @@ func provideHandlers(
 	protected handlerinterface.ProtectedHandler,
 	profile handlerinterface.ProfileHandler,
 	accountPreferences handlerinterface.AccountPreferencesHandler,
+	notifications handlerinterface.NotificationHandler,
 	location handlerinterface.LocationHandler,
 	storeComment handlerinterface.StoreCommentHandler,
 	storeReview handlerinterface.StoreReviewHandler,
@@ -404,6 +406,7 @@ func provideHandlers(
 		Protected:            protected,
 		Profile:              profile,
 		AccountPreferences:   accountPreferences,
+		Notifications:        notifications,
 		Location:             location,
 		StoreComment:         storeComment,
 		StoreReview:          storeReview,

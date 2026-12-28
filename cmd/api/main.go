@@ -74,6 +74,19 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	notificationCtx, cancelNotifications := context.WithCancel(ctx)
+	notificationsDone := make(chan struct{})
+	go func() {
+		defer close(notificationsDone)
+		if app.Notifications != nil {
+			app.Notifications.Run(notificationCtx)
+		}
+	}()
+	defer func() {
+		cancelNotifications()
+		<-notificationsDone
+	}()
+
 	serverErr := make(chan error, 1)
 	go func() {
 		log.Info("http server started", "addr", srv.Addr)
