@@ -16,13 +16,15 @@ const storeCommentReportColumns = `
 	COALESCE(s.name, ''),
 	rep.comment_id::text,
 	rep.comment_body,
-	NULLIF(btrim(author.full_name), ''),
+	COALESCE(rep.author_display_name_snapshot, NULLIF(btrim(author.full_name), '')),
 	NULLIF(btrim(reporter.full_name), ''),
 	rep.reason,
 	rep.status,
 	rep.review_note,
 	rep.created_at,
-	rep.reviewed_at`
+	rep.reviewed_at,
+	rep.delete_comment,
+	c.public_id IS NULL`
 
 const storeCommentReportJoins = `
 	FROM store_comment_reports rep
@@ -102,11 +104,26 @@ func (r *storeCommentRepository) ListReportsForAdmin(ctx context.Context, status
 	return page, err
 }
 
-func (r *storeCommentRepository) ReviewReport(ctx context.Context, reportID, adminUserID, status, reviewNote string) (model.StoreCommentReportItem, error) {
+func (r *storeCommentRepository) ReviewReport(ctx context.Context, reportID, adminUserID, status, reviewNote string, deleteComment bool) (model.StoreCommentReportItem, error) {
 	var item model.StoreCommentReportItem
 	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		// All decisions for one comment take the comment lock before the report
+		// lock, so two admins handling different reports cannot deadlock deletion.
+		var commentID string
+		err := tx.QueryRow(ctx, `SELECT comment_id::text FROM store_comment_reports
+			WHERE public_id = $1`, reportID).Scan(&commentID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return repository.ErrStoreCommentReportNotFound
+		}
+		if err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `SELECT public_id FROM store_comments WHERE public_id = $1 FOR UPDATE`, commentID)
+		if err != nil {
+			return err
+		}
 		var currentStatus string
-		err := tx.QueryRow(ctx, `
+		err = tx.QueryRow(ctx, `
 			SELECT status FROM store_comment_reports
 			WHERE public_id = $1 FOR UPDATE`, reportID).Scan(&currentStatus)
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -128,9 +145,14 @@ func (r *storeCommentRepository) ReviewReport(ctx context.Context, reportID, adm
 
 		if _, err := tx.Exec(ctx, `
 			UPDATE store_comment_reports
-			SET status = $2, review_note = $3, reviewed_by = $4, reviewed_at = now()
-			WHERE public_id = $1`, reportID, status, reviewNote, adminID); err != nil {
+			SET status = $2, review_note = $3, reviewed_by = $4, reviewed_at = now(), delete_comment = $5
+			WHERE public_id = $1`, reportID, status, reviewNote, adminID, deleteComment); err != nil {
 			return err
+		}
+		if deleteComment {
+			if _, err := tx.Exec(ctx, `DELETE FROM store_comments WHERE public_id = $1`, commentID); err != nil {
+				return err
+			}
 		}
 
 		item, err = scanStoreCommentReportItem(tx.QueryRow(ctx, `
@@ -156,6 +178,8 @@ func scanStoreCommentReportItem(row pgx.Row) (model.StoreCommentReportItem, erro
 		&item.ReviewNote,
 		&item.CreatedAt,
 		&item.ReviewedAt,
+		&item.DeleteComment,
+		&item.CommentDeleted,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return model.StoreCommentReportItem{}, repository.ErrStoreCommentReportNotFound

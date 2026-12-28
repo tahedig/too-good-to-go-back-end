@@ -13,6 +13,7 @@ import (
 
 type fakeStoreCommentModerationRepo struct {
 	repository.StoreCommentRepository
+	lastDelete bool
 	lastStatus string
 	lastNote   string
 	reviewItem model.StoreCommentReportItem
@@ -31,9 +32,10 @@ func (f *fakeStoreCommentModerationRepo) ListReportsForAdmin(_ context.Context, 
 	return f.reportPage, f.reportErr
 }
 
-func (f *fakeStoreCommentModerationRepo) ReviewReport(_ context.Context, _, _, status, reviewNote string) (model.StoreCommentReportItem, error) {
+func (f *fakeStoreCommentModerationRepo) ReviewReport(_ context.Context, _, _, status, reviewNote string, deleteComment bool) (model.StoreCommentReportItem, error) {
 	f.lastStatus = status
 	f.lastNote = reviewNote
+	f.lastDelete = deleteComment
 	return f.reviewItem, f.reviewErr
 }
 
@@ -72,20 +74,20 @@ func TestStoreCommentModerationService(t *testing.T) {
 		}
 		svc := NewStoreCommentService(repo)
 
-		_, err := svc.ReviewReport(context.Background(), reportID, "admin-1", "pending", "note")
+		_, err := svc.ReviewReport(context.Background(), reportID, "admin-1", "pending", "note", false)
 		if appErr, ok := err.(exception.AppError); !ok || appErr.StatusCode() != http.StatusBadRequest {
 			t.Fatalf("expected 400 for pending status, got %v", err)
 		}
-		_, err = svc.ReviewReport(context.Background(), reportID, "admin-1", "reviewed", "   ")
+		_, err = svc.ReviewReport(context.Background(), reportID, "admin-1", "reviewed", "   ", false)
 		if appErr, ok := err.(exception.AppError); !ok || appErr.StatusCode() != http.StatusBadRequest {
 			t.Fatalf("expected 400 for blank note, got %v", err)
 		}
-		_, err = svc.ReviewReport(context.Background(), reportID, "admin-1", "reviewed", strings.Repeat("a", 2001))
+		_, err = svc.ReviewReport(context.Background(), reportID, "admin-1", "reviewed", strings.Repeat("a", 2001), false)
 		if appErr, ok := err.(exception.AppError); !ok || appErr.StatusCode() != http.StatusBadRequest {
 			t.Fatalf("expected 400 for too-long note, got %v", err)
 		}
 
-		got, err := svc.ReviewReport(context.Background(), reportID, "admin-1", "reviewed", "  Checked  ")
+		got, err := svc.ReviewReport(context.Background(), reportID, "admin-1", "reviewed", "  Checked  ", false)
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -93,14 +95,23 @@ func TestStoreCommentModerationService(t *testing.T) {
 			t.Fatalf("unexpected result: got=%+v note=%q", got, repo.lastNote)
 		}
 
+		_, err = svc.ReviewReport(context.Background(), reportID, "admin-1", "rejected", "Rejected", true)
+		if appErr, ok := err.(exception.AppError); !ok || appErr.StatusCode() != http.StatusBadRequest {
+			t.Fatalf("expected 400 for deleting a rejected report, got %v", err)
+		}
+		_, err = svc.ReviewReport(context.Background(), reportID, "admin-1", "reviewed", "Remove abuse", true)
+		if err != nil || !repo.lastDelete {
+			t.Fatalf("deletion action was not forwarded: %v", err)
+		}
+
 		repo.reviewErr = repository.ErrStoreCommentReportAlreadyReview
-		_, err = svc.ReviewReport(context.Background(), reportID, "admin-2", "rejected", "Duplicate review")
+		_, err = svc.ReviewReport(context.Background(), reportID, "admin-2", "rejected", "Duplicate review", false)
 		if appErr, ok := err.(exception.AppError); !ok || appErr.StatusCode() != http.StatusConflict {
 			t.Fatalf("expected 409 for already reviewed, got %v", err)
 		}
 
 		repo.reviewErr = repository.ErrStoreCommentReportNotFound
-		_, err = svc.ReviewReport(context.Background(), reportID, "admin-2", "rejected", "Missing report")
+		_, err = svc.ReviewReport(context.Background(), reportID, "admin-2", "rejected", "Missing report", false)
 		if appErr, ok := err.(exception.AppError); !ok || appErr.StatusCode() != http.StatusNotFound {
 			t.Fatalf("expected 404 for missing report, got %v", err)
 		}

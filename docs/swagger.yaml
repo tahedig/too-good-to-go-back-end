@@ -574,6 +574,7 @@ definitions:
     type: object
   dto.AdminReviewCommentReportRequest:
     properties:
+      delete_comment: {"type": "boolean", "default": false, "description": "Permanently delete the comment when status is reviewed. Report history is retained."}
       review_note:
         type: string
       status:
@@ -1626,6 +1627,8 @@ definitions:
     type: object
   dto.StoreCommentReportItemResponse:
     properties:
+      delete_comment: {"type": "boolean", "description": "Whether this review requested comment deletion."}
+      comment_deleted: {"type": "boolean", "description": "Whether the original comment is currently deleted."}
       comment_author_display_name:
         type: string
         x-nullable: true

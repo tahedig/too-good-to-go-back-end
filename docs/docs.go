@@ -6827,6 +6827,11 @@ const docTemplate = `{
                 "status"
             ],
             "properties": {
+                "delete_comment": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Permanently delete the comment when status is reviewed. Report history is retained."
+                },
                 "review_note": {
                     "type": "string"
                 },
@@ -8314,11 +8319,19 @@ const docTemplate = `{
                 "comment_body": {
                     "type": "string"
                 },
+                "comment_deleted": {
+                    "type": "boolean",
+                    "description": "Whether the original comment is currently deleted."
+                },
                 "comment_id": {
                     "type": "string"
                 },
                 "created_at": {
                     "type": "string"
+                },
+                "delete_comment": {
+                    "type": "boolean",
+                    "description": "Whether this review requested comment deletion."
                 },
                 "id": {
                     "type": "string"

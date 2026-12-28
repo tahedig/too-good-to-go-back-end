@@ -49,11 +49,12 @@ func (r *storeCommentRepository) Report(ctx context.Context, storeID, commentID,
 	var createdAt *time.Time
 	err := r.pool.QueryRow(ctx, `
 		WITH target AS (
-			SELECT c.public_id AS comment_id, s.public_id AS store_id, c.body, actor.public_id AS reporter_id
+			SELECT c.public_id AS comment_id, s.public_id AS store_id, c.body,
+			       actor.public_id AS reporter_id, NULLIF(btrim(u.full_name), '') AS author_name
 			`+commentInteractionTarget+`
 		), saved AS (
-			INSERT INTO store_comment_reports (comment_id, store_public_id, reporter_id, comment_body, reason)
-			SELECT comment_id, store_id, reporter_id, body, $4 FROM target
+			INSERT INTO store_comment_reports (comment_id, store_public_id, reporter_id, comment_body, reason, author_display_name_snapshot)
+			SELECT comment_id, store_id, reporter_id, body, $4, author_name FROM target
 			ON CONFLICT (comment_id, reporter_id) DO NOTHING
 			RETURNING public_id, created_at
 		)

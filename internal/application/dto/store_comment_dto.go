@@ -59,6 +59,8 @@ type StoreCommentReportItemResponse struct {
 	ReviewNote               string     `json:"review_note"`
 	CreatedAt                time.Time  `json:"created_at"`
 	ReviewedAt               *time.Time `json:"reviewed_at,omitempty" extensions:"x-nullable"`
+	DeleteComment            bool       `json:"delete_comment"`
+	CommentDeleted           bool       `json:"comment_deleted"`
 }
 
 type StoreCommentReportListResponse struct {
@@ -69,6 +71,7 @@ type StoreCommentReportListResponse struct {
 }
 
 type AdminReviewCommentReportRequest struct {
-	Status     string `json:"status" binding:"required"`
-	ReviewNote string `json:"review_note" binding:"required"`
+	Status        string `json:"status" binding:"required"`
+	ReviewNote    string `json:"review_note" binding:"required"`
+	DeleteComment bool   `json:"delete_comment"`
 }

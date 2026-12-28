@@ -28,5 +28,5 @@ type StoreCommentRepository interface {
 	Reply(ctx context.Context, storeID, commentID, vendorID, body string) (model.StoreCommentReply, error)
 	ListReportsForOwner(ctx context.Context, storeID, vendorUserID, status string, limit int, offset int64) (model.StoreCommentReportPage, error)
 	ListReportsForAdmin(ctx context.Context, status string, limit int, offset int64) (model.StoreCommentReportPage, error)
-	ReviewReport(ctx context.Context, reportID, adminUserID, status, reviewNote string) (model.StoreCommentReportItem, error)
+	ReviewReport(ctx context.Context, reportID, adminUserID, status, reviewNote string, deleteComment bool) (model.StoreCommentReportItem, error)
 }
