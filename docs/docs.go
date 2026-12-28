@@ -15,6 +15,223 @@ const docTemplate = `{
     "host": "{{.Host}}",
     "basePath": "{{.BasePath}}",
     "paths": {
+        "/account/preferences": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Customers receive {notifications_enabled, pickup_reminders_enabled}. Vendors receive {new_order_notifications_enabled, pickup_reminders_enabled}.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "account"
+                ],
+                "summary": "Get authenticated account notification preferences",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.CustomerPreferencesResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Customers update notifications_enabled / pickup_reminders_enabled. Vendors update new_order_notifications_enabled / pickup_reminders_enabled.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "account"
+                ],
+                "summary": "Update authenticated account notification preferences",
+                "parameters": [
+                    {
+                        "description": "Preferences update payload",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.UpdateAccountPreferencesRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.CustomerPreferencesResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/comment-reports": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin-moderation"
+                ],
+                "summary": "List all reported comments (admin only)",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Page number (default 1)",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size, 1-50 (default 20)",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Filter by report status (pending, reviewed, rejected)",
+                        "name": "status",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.StoreCommentReportListResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/comment-reports/{id}": {
+            "patch": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin-moderation"
+                ],
+                "summary": "Review or reject a reported comment (admin only)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Report UUID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Moderation decision and required review note",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.AdminReviewCommentReportRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.StoreCommentReportItemResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Report already reviewed",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/admin/customers": {
             "get": {
                 "security": [
@@ -680,6 +897,97 @@ const docTemplate = `{
                 }
             }
         },
+        "/admin/profile": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Get the authenticated admin profile",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.AdminProfileResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Phone and role are read-only and protected from updates.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Update the authenticated admin's display name",
+                "parameters": [
+                    {
+                        "description": "Display name update payload",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.UpdateAdminProfileRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.AdminProfileResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/admin/settings": {
             "patch": {
                 "security": [
@@ -949,6 +1257,141 @@ const docTemplate = `{
                 }
             }
         },
+        "/admin/stores/{id}/comments": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Includes comments on suspended, pending, and unapproved stores. Preserves the public StoreCommentListResponse format.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin-moderation"
+                ],
+                "summary": "List comments for any non-deleted store (admin only)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Store UUID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page number (default 1)",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size, 1-50 (default 20)",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.StoreCommentListResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/stores/{id}/comments/{commentId}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Includes comments on suspended, pending, and unapproved stores. Preserves the public StoreCommentResponse format.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin-moderation"
+                ],
+                "summary": "Get a comment for any non-deleted store (admin only)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Store UUID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Comment UUID",
+                        "name": "commentId",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.StoreCommentResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/admin/stores/{id}/offers": {
             "get": {
                 "security": [
@@ -1047,6 +1490,76 @@ const docTemplate = `{
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/dto.AdminStoreOrderListResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/stores/{id}/reviews": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Includes reviews on suspended, pending, and unapproved stores. Preserves the public StoreReviewListResponse format.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin-moderation"
+                ],
+                "summary": "List reviews and rating summary for any non-deleted store (admin only)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Store UUID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page number (default 1)",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size, 1-50 (default 20)",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.StoreReviewListResponse"
                         }
                     },
                     "400": {
@@ -1777,6 +2290,96 @@ const docTemplate = `{
                 }
             }
         },
+        "/customer/location": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "customer"
+                ],
+                "summary": "Get the customer's preferred location",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.CustomerLocationResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "customer"
+                ],
+                "summary": "Update the customer's preferred location",
+                "parameters": [
+                    {
+                        "description": "Preferred location payload",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.UpdateCustomerLocationRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.CustomerLocationResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/customer/profile": {
             "get": {
                 "security": [
@@ -1827,7 +2430,7 @@ const docTemplate = `{
                 "tags": [
                     "customer"
                 ],
-                "summary": "Update the customer display name",
+                "summary": "Update the customer profile",
                 "parameters": [
                     {
                         "description": "Profile update payload",
@@ -2285,9 +2888,102 @@ const docTemplate = `{
                 }
             }
         },
+        "/locations/reverse-geocode": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "locations"
+                ],
+                "summary": "Reverse geocode coordinates to a Persian location label",
+                "parameters": [
+                    {
+                        "type": "number",
+                        "description": "Latitude (-90 to 90)",
+                        "name": "lat",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "number",
+                        "description": "Longitude (-180 to 180)",
+                        "name": "lng",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ReverseGeocodeResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/locations/search": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "locations"
+                ],
+                "summary": "Search Persian locations and neighborhoods for manual selection",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Persian location or neighborhood query",
+                        "name": "q",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Maximum number of results (1-20, default 10)",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.LocationSearchResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/offers": {
             "get": {
-                "description": "کاتالوگ آفرها با جستجو، فیلتر، مرتب‌سازی و pagination (cursor). فقط آفرهای قابل خرید نمایش داده می‌شوند. اگر sort ارسال نشود: با lat/lng نزدیک‌ترین، وگرنه جدیدترین. با تغییر فیلتر یا sort باید cursor را از اول شروع کرد.",
+                "description": "کاتالوگ آفرها با جستجوی هیبرید (معنایی + فازی + متنی)، فیلتر، مرتب‌سازی و pagination (cursor). فقط آفرهای قابل خرید نمایش داده می‌شوند. اگر sort ارسال نشود: با q غیرخالی «relevance» (مرتبط‌ترین)، بدون q با lat/lng «nearest» (نزدیک‌ترین)، وگرنه «newest» (جدیدترین). با تغییر q، فیلتر یا sort باید cursor را از اول شروع کرد.",
                 "produces": [
                     "application/json"
                 ],
@@ -2392,6 +3088,7 @@ const docTemplate = `{
                     },
                     {
                         "enum": [
+                            "relevance",
                             "nearest",
                             "price_asc",
                             "price_desc",
@@ -3037,6 +3734,64 @@ const docTemplate = `{
                 }
             }
         },
+        "/reservations/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Returns the persisted reservation confirmation details, reference, pickup code and current status. Enforces customer ownership (reservations owned by other users return 404).",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "reservations"
+                ],
+                "summary": "Get reservation confirmation details",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Reservation public ID (UUID)",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ReservationResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "BAD_REQUEST: invalid reservation id",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "UNAUTHORIZED: missing or invalid bearer token",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "NOT_FOUND: reservation does not exist or belongs to another customer",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/stores/{id}": {
             "get": {
                 "description": "Returns public store information, schedule, and available food offers for eligible stores. Unknown or unavailable stores return 404 without exposing private fields.",
@@ -3083,10 +3838,9 @@ const docTemplate = `{
                 "security": [
                     {
                         "BearerAuth": []
-                    },
-                    {}
+                    }
                 ],
-                "description": "Bearer authentication is optional. Guests receive liked_by_viewer false. The total count covers all comments visible on the store.",
+                "description": "Bearer authentication is optional. Guests receive liked_by_viewer and reported_by_viewer as false. The total count covers all comments visible on the store.",
                 "produces": [
                     "application/json"
                 ],
@@ -3209,10 +3963,9 @@ const docTemplate = `{
                 "security": [
                     {
                         "BearerAuth": []
-                    },
-                    {}
+                    }
                 ],
-                "description": "Bearer authentication is optional. Guests receive liked_by_viewer false.",
+                "description": "Bearer authentication is optional. Guests receive liked_by_viewer and reported_by_viewer as false.",
                 "produces": [
                     "application/json"
                 ],
@@ -3690,7 +4443,7 @@ const docTemplate = `{
         },
         "/stores/{id}/offers": {
             "get": {
-                "description": "آفرهای یک فروشگاه با همان فیلترها و cursor کاتالوگ. {id} همان public id فروشگاه است. فروشگاه ناشناس یا غیرفعال لیست خالی می‌دهد.",
+                "description": "آفرهای یک فروشگاه با همان جستجوی هیبرید، فیلترها و cursor کاتالوگ. {id} همان public id فروشگاه است. اگر sort ارسال نشود: با q غیرخالی «relevance»، بدون q با lat/lng «nearest»، وگرنه «newest». فروشگاه ناشناس یا غیرفعال لیست خالی می‌دهد.",
                 "produces": [
                     "application/json"
                 ],
@@ -3794,6 +4547,7 @@ const docTemplate = `{
                     },
                     {
                         "enum": [
+                            "relevance",
                             "nearest",
                             "price_asc",
                             "price_desc",
@@ -4073,6 +4827,209 @@ const docTemplate = `{
                         "description": "Internal Server Error",
                         "schema": {
                             "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/vendor/media": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "multipart/form-data"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "vendor-media"
+                ],
+                "summary": "Upload a vendor image",
+                "parameters": [
+                    {
+                        "type": "file",
+                        "description": "Image file (jpeg, png, webp)",
+                        "name": "file",
+                        "in": "formData",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/dto.VendorMediaUploadResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/vendor/offers/{offerId}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "vendor-offers"
+                ],
+                "summary": "Get a vendor offer",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Offer ID",
+                        "name": "offerId",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.VendorOfferResponse"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "vendor-offers"
+                ],
+                "summary": "Delete a vendor offer",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Offer ID",
+                        "name": "offerId",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    }
+                }
+            },
+            "patch": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "vendor-offers"
+                ],
+                "summary": "Update a vendor offer",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Offer ID",
+                        "name": "offerId",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Offer update payload",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.UpdateVendorOfferRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.VendorOfferResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/vendor/offers/{offerId}/publish": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "vendor-offers"
+                ],
+                "summary": "Publish a vendor offer",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Offer ID",
+                        "name": "offerId",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.VendorOfferResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/vendor/offers/{offerId}/unpublish": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "vendor-offers"
+                ],
+                "summary": "Unpublish a vendor offer",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Offer ID",
+                        "name": "offerId",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.VendorOfferResponse"
                         }
                     }
                 }
@@ -4759,6 +5716,175 @@ const docTemplate = `{
                         "description": "Internal Server Error",
                         "schema": {
                             "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/vendor/stores/{id}/comment-reports": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "vendor-stores"
+                ],
+                "summary": "List reported comments for a store owned by the vendor",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Store UUID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page number (default 1)",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size, 1-50 (default 20)",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Filter by report status (pending, reviewed, rejected)",
+                        "name": "status",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.StoreCommentReportListResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/vendor/stores/{id}/offers": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "vendor-offers"
+                ],
+                "summary": "List vendor store offers",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Store ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Filter by status",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page number",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Items per page",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.VendorOfferListResponse"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "vendor-offers"
+                ],
+                "summary": "Create a vendor offer",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Store ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Offer payload",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.CreateVendorOfferRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/dto.VendorOfferResponse"
                         }
                     }
                 }
@@ -5546,6 +6672,23 @@ const docTemplate = `{
                 }
             }
         },
+        "dto.AdminProfileResponse": {
+            "type": "object",
+            "properties": {
+                "display_name": {
+                    "type": "string"
+                },
+                "phone": {
+                    "type": "string"
+                },
+                "role": {
+                    "type": "string"
+                },
+                "user_id": {
+                    "type": "string"
+                }
+            }
+        },
         "dto.AdminRejectSettlementRequest": {
             "type": "object",
             "properties": {
@@ -5592,6 +6735,21 @@ const docTemplate = `{
                 "total": {
                     "type": "integer",
                     "example": 2
+                }
+            }
+        },
+        "dto.AdminReviewCommentReportRequest": {
+            "type": "object",
+            "required": [
+                "review_note",
+                "status"
+            ],
+            "properties": {
+                "review_note": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
                 }
             }
         },
@@ -5860,9 +7018,19 @@ const docTemplate = `{
                         "$ref": "#/definitions/dto.FilterOption"
                     }
                 },
+                "nearby_radius_km": {
+                    "type": "number",
+                    "example": 5
+                },
                 "offer_count": {
                     "type": "integer",
                     "example": 22
+                },
+                "pickup_day_range": {
+                    "$ref": "#/definitions/dto.FilterPickupDayRange"
+                },
+                "pickup_time": {
+                    "$ref": "#/definitions/dto.FilterPickupTimeConfig"
                 },
                 "price": {
                     "$ref": "#/definitions/dto.FilterPriceRange"
@@ -5872,6 +7040,10 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/dto.FilterOption"
                     }
+                },
+                "timezone": {
+                    "type": "string",
+                    "example": "Asia/Tehran"
                 }
             }
         },
@@ -6033,6 +7205,10 @@ const docTemplate = `{
                 "next_cursor": {
                     "type": "string",
                     "example": "eyJzIjoibmVhcmVzdCIsImsxIjo2MDB9"
+                },
+                "total_count": {
+                    "type": "integer",
+                    "example": 22
                 }
             }
         },
@@ -6091,6 +7267,102 @@ const docTemplate = `{
                 }
             }
         },
+        "dto.CreateVendorOfferRequest": {
+            "type": "object",
+            "properties": {
+                "allergens": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "allergens_declared": {
+                    "type": "boolean"
+                },
+                "cancellation_deadline": {
+                    "type": "string"
+                },
+                "category_id": {
+                    "type": "integer"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "discount_price": {
+                    "type": "integer"
+                },
+                "image_url": {
+                    "type": "string"
+                },
+                "images": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "max_per_user": {
+                    "type": "integer"
+                },
+                "offer_type": {
+                    "type": "string"
+                },
+                "original_price": {
+                    "type": "integer"
+                },
+                "pickup_date": {
+                    "type": "string"
+                },
+                "pickup_end": {
+                    "type": "string"
+                },
+                "pickup_end_time": {
+                    "type": "string"
+                },
+                "pickup_start": {
+                    "type": "string"
+                },
+                "pickup_start_time": {
+                    "type": "string"
+                },
+                "quantity": {
+                    "type": "integer"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "title": {
+                    "type": "string"
+                }
+            }
+        },
+        "dto.CustomerLocationResponse": {
+            "type": "object",
+            "properties": {
+                "latitude": {
+                    "type": "number",
+                    "example": 35.7219
+                },
+                "location_name": {
+                    "type": "string",
+                    "example": "تهران، ولیعصر"
+                },
+                "longitude": {
+                    "type": "number",
+                    "example": 51.3347
+                }
+            }
+        },
+        "dto.CustomerPreferencesResponse": {
+            "type": "object",
+            "properties": {
+                "notifications_enabled": {
+                    "type": "boolean"
+                },
+                "pickup_reminders_enabled": {
+                    "type": "boolean"
+                }
+            }
+        },
         "dto.ErrorBody": {
             "type": "object",
             "properties": {
@@ -6136,6 +7408,36 @@ const docTemplate = `{
                 "value": {
                     "type": "string",
                     "example": "price_asc"
+                }
+            }
+        },
+        "dto.FilterPickupDayRange": {
+            "type": "object",
+            "properties": {
+                "max_days_ahead": {
+                    "type": "integer",
+                    "example": 2
+                },
+                "min_days_ahead": {
+                    "type": "integer",
+                    "example": 0
+                }
+            }
+        },
+        "dto.FilterPickupTimeConfig": {
+            "type": "object",
+            "properties": {
+                "max": {
+                    "type": "string",
+                    "example": "23:00"
+                },
+                "min": {
+                    "type": "string",
+                    "example": "08:00"
+                },
+                "step_minutes": {
+                    "type": "integer",
+                    "example": 30
                 }
             }
         },
@@ -6212,6 +7514,50 @@ const docTemplate = `{
                 "slug": {
                     "type": "string",
                     "example": "bakery"
+                }
+            }
+        },
+        "dto.LocationSearchItem": {
+            "type": "object",
+            "properties": {
+                "address": {
+                    "type": "string",
+                    "example": "تهران، خیابان ولیعصر"
+                },
+                "city": {
+                    "type": "string",
+                    "example": "تهران"
+                },
+                "district": {
+                    "type": "string",
+                    "example": "ولیعصر"
+                },
+                "id": {
+                    "type": "string",
+                    "example": "tehran-valiasr"
+                },
+                "latitude": {
+                    "type": "number",
+                    "example": 35.7219
+                },
+                "location_name": {
+                    "type": "string",
+                    "example": "تهران، ولیعصر"
+                },
+                "longitude": {
+                    "type": "number",
+                    "example": 51.3347
+                }
+            }
+        },
+        "dto.LocationSearchResponse": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.LocationSearchItem"
+                    }
                 }
             }
         },
@@ -6482,6 +7828,18 @@ const docTemplate = `{
                 "display_name": {
                     "type": "string",
                     "example": "Sam Example"
+                },
+                "latitude": {
+                    "type": "number",
+                    "example": 35.7219
+                },
+                "location_name": {
+                    "type": "string",
+                    "example": "تهران، ولیعصر"
+                },
+                "longitude": {
+                    "type": "number",
+                    "example": 51.3347
                 },
                 "phone": {
                     "type": "string",
@@ -6790,6 +8148,35 @@ const docTemplate = `{
                 }
             }
         },
+        "dto.ReverseGeocodeResponse": {
+            "type": "object",
+            "properties": {
+                "address": {
+                    "type": "string",
+                    "example": "تهران، خیابان ولیعصر"
+                },
+                "city": {
+                    "type": "string",
+                    "example": "تهران"
+                },
+                "district": {
+                    "type": "string",
+                    "example": "ولیعصر"
+                },
+                "latitude": {
+                    "type": "number",
+                    "example": 35.7219
+                },
+                "location_name": {
+                    "type": "string",
+                    "example": "تهران، ولیعصر"
+                },
+                "longitude": {
+                    "type": "number",
+                    "example": 51.3347
+                }
+            }
+        },
         "dto.StoreCommentLikeResponse": {
             "type": "object",
             "properties": {
@@ -6832,6 +8219,70 @@ const docTemplate = `{
                 },
                 "updated_at": {
                     "type": "string"
+                }
+            }
+        },
+        "dto.StoreCommentReportItemResponse": {
+            "type": "object",
+            "properties": {
+                "comment_author_display_name": {
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "comment_body": {
+                    "type": "string"
+                },
+                "comment_id": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "reason": {
+                    "type": "string"
+                },
+                "reporter_display_name": {
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "review_note": {
+                    "type": "string"
+                },
+                "reviewed_at": {
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "status": {
+                    "type": "string"
+                },
+                "store_id": {
+                    "type": "string"
+                },
+                "store_name": {
+                    "type": "string"
+                }
+            }
+        },
+        "dto.StoreCommentReportListResponse": {
+            "type": "object",
+            "properties": {
+                "has_more": {
+                    "type": "boolean"
+                },
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.StoreCommentReportItemResponse"
+                    }
+                },
+                "page": {
+                    "type": "integer"
+                },
+                "total_count": {
+                    "type": "integer"
                 }
             }
         },
@@ -6902,6 +8353,9 @@ const docTemplate = `{
                         }
                     ],
                     "x-nullable": true
+                },
+                "reported_by_viewer": {
+                    "type": "boolean"
                 },
                 "updated_at": {
                     "type": "string"
@@ -7101,114 +8555,6 @@ const docTemplate = `{
                 }
             }
         },
-        "dto.UpdateAdminStatusRequest": {
-            "type": "object",
-            "properties": {
-                "is_active": {
-                    "type": "boolean",
-                    "example": false
-                }
-            }
-        },
-        "dto.UpdateProfileRequest": {
-            "type": "object",
-            "properties": {
-                "display_name": {
-                    "type": "string"
-                }
-            }
-        },
-        "dto.UpdateStoreRequest": {
-            "type": "object",
-            "properties": {
-                "biography": {
-                    "type": "string",
-                    "example": "نانوایی محلی با نان‌های تازه و شیرینی‌های پخت روز."
-                },
-                "category_id": {
-                    "type": "integer",
-                    "example": 1
-                },
-                "images": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/dto.StoreImageDTO"
-                    }
-                },
-                "location": {
-                    "$ref": "#/definitions/dto.StoreLocationResponse"
-                },
-                "name": {
-                    "type": "string",
-                    "example": "نان صبحگاهی"
-                },
-                "phone": {
-                    "type": "string",
-                    "example": "09124550120"
-                },
-                "pickup_address": {
-                    "type": "string",
-                    "example": "تهران، خیابان ولیعصر، پلاک ۱۲"
-                },
-                "pickup_instructions": {
-                    "type": "string",
-                    "example": "تحویل از پیشخوان نانوایی، ورودی خیابان ولیعصر."
-                },
-                "working_hours": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/dto.WorkingHourDTO"
-                    }
-                }
-            }
-        },
-        "dto.UpdateVendorOrderStatusRequest": {
-            "type": "object",
-            "required": [
-                "status"
-            ],
-            "properties": {
-                "reason": {
-                    "type": "string",
-                    "example": "عدم مراجعه مشتری"
-                },
-                "status": {
-                    "type": "string",
-                    "enum": [
-                        "ready_for_pickup",
-                        "ready",
-                        "cancelled",
-                        "no_show"
-                    ],
-                    "example": "ready_for_pickup"
-                }
-            }
-        },
-        "dto.UpdateVendorOrderStatusResponse": {
-            "type": "object",
-            "properties": {
-                "message": {
-                    "type": "string",
-                    "example": "وضعیت سفارش با موفقیت به‌روزرسانی شد"
-                },
-                "order_id": {
-                    "type": "string",
-                    "example": "ord_12345"
-                },
-                "status": {
-                    "type": "string",
-                    "example": "ready_for_pickup"
-                },
-                "success": {
-                    "type": "boolean",
-                    "example": true
-                },
-                "updated_at": {
-                    "type": "string",
-                    "example": "2026-10-19T18:00:00Z"
-                }
-            }
-        },
         "dto.StoreReviewCreateRequest": {
             "type": "object",
             "required": [
@@ -7280,6 +8626,233 @@ const docTemplate = `{
                     "type": "integer",
                     "maximum": 5,
                     "minimum": 1
+                }
+            }
+        },
+        "dto.UpdateAccountPreferencesRequest": {
+            "type": "object",
+            "properties": {
+                "new_order_notifications_enabled": {
+                    "type": "boolean"
+                },
+                "notifications_enabled": {
+                    "type": "boolean"
+                },
+                "pickup_reminders_enabled": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "dto.UpdateAdminProfileRequest": {
+            "type": "object",
+            "required": [
+                "display_name"
+            ],
+            "properties": {
+                "display_name": {
+                    "type": "string"
+                }
+            }
+        },
+        "dto.UpdateAdminStatusRequest": {
+            "type": "object",
+            "properties": {
+                "is_active": {
+                    "type": "boolean",
+                    "example": false
+                }
+            }
+        },
+        "dto.UpdateCustomerLocationRequest": {
+            "type": "object",
+            "properties": {
+                "latitude": {
+                    "type": "number",
+                    "example": 35.7219
+                },
+                "location_name": {
+                    "type": "string",
+                    "example": "تهران، ولیعصر"
+                },
+                "longitude": {
+                    "type": "number",
+                    "example": 51.3347
+                }
+            }
+        },
+        "dto.UpdateProfileRequest": {
+            "type": "object",
+            "properties": {
+                "display_name": {
+                    "type": "string"
+                },
+                "latitude": {
+                    "type": "number"
+                },
+                "location_name": {
+                    "type": "string"
+                },
+                "longitude": {
+                    "type": "number"
+                }
+            }
+        },
+        "dto.UpdateStoreRequest": {
+            "type": "object",
+            "properties": {
+                "biography": {
+                    "type": "string",
+                    "example": "نانوایی محلی با نان‌های تازه و شیرینی‌های پخت روز."
+                },
+                "category_id": {
+                    "type": "integer",
+                    "example": 1
+                },
+                "images": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.StoreImageDTO"
+                    }
+                },
+                "location": {
+                    "$ref": "#/definitions/dto.StoreLocationResponse"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "نان صبحگاهی"
+                },
+                "phone": {
+                    "type": "string",
+                    "example": "09124550120"
+                },
+                "pickup_address": {
+                    "type": "string",
+                    "example": "تهران، خیابان ولیعصر، پلاک ۱۲"
+                },
+                "pickup_instructions": {
+                    "type": "string",
+                    "example": "تحویل از پیشخوان نانوایی، ورودی خیابان ولیعصر."
+                },
+                "working_hours": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.WorkingHourDTO"
+                    }
+                }
+            }
+        },
+        "dto.UpdateVendorOfferRequest": {
+            "type": "object",
+            "properties": {
+                "allergens": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "allergens_declared": {
+                    "type": "boolean"
+                },
+                "cancellation_deadline": {
+                    "type": "string"
+                },
+                "category_id": {
+                    "type": "integer"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "discount_price": {
+                    "type": "integer"
+                },
+                "image_url": {
+                    "type": "string"
+                },
+                "images": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "max_per_user": {
+                    "type": "integer"
+                },
+                "offer_type": {
+                    "type": "string"
+                },
+                "original_price": {
+                    "type": "integer"
+                },
+                "pickup_date": {
+                    "type": "string"
+                },
+                "pickup_end": {
+                    "type": "string"
+                },
+                "pickup_end_time": {
+                    "type": "string"
+                },
+                "pickup_start": {
+                    "type": "string"
+                },
+                "pickup_start_time": {
+                    "type": "string"
+                },
+                "quantity": {
+                    "type": "integer"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "title": {
+                    "type": "string"
+                }
+            }
+        },
+        "dto.UpdateVendorOrderStatusRequest": {
+            "type": "object",
+            "required": [
+                "status"
+            ],
+            "properties": {
+                "reason": {
+                    "type": "string",
+                    "example": "عدم مراجعه مشتری"
+                },
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "ready_for_pickup",
+                        "ready",
+                        "cancelled",
+                        "no_show"
+                    ],
+                    "example": "ready_for_pickup"
+                }
+            }
+        },
+        "dto.UpdateVendorOrderStatusResponse": {
+            "type": "object",
+            "properties": {
+                "message": {
+                    "type": "string",
+                    "example": "وضعیت سفارش با موفقیت به‌روزرسانی شد"
+                },
+                "order_id": {
+                    "type": "string",
+                    "example": "ord_12345"
+                },
+                "status": {
+                    "type": "string",
+                    "example": "ready_for_pickup"
+                },
+                "success": {
+                    "type": "boolean",
+                    "example": true
+                },
+                "updated_at": {
+                    "type": "string",
+                    "example": "2026-10-19T18:00:00Z"
                 }
             }
         },
@@ -7595,6 +9168,27 @@ const docTemplate = `{
                 }
             }
         },
+        "dto.VendorMediaUploadResponse": {
+            "type": "object",
+            "properties": {
+                "content_type": {
+                    "type": "string",
+                    "example": "image/jpeg"
+                },
+                "id": {
+                    "type": "string",
+                    "example": "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
+                },
+                "size": {
+                    "type": "integer",
+                    "example": 124560
+                },
+                "url": {
+                    "type": "string",
+                    "example": "http://localhost:9000/tgtg-media/a1b2c3d4.jpg"
+                }
+            }
+        },
         "dto.VendorNearestReservationResponse": {
             "type": "object",
             "properties": {
@@ -7661,6 +9255,100 @@ const docTemplate = `{
                 "total_amount": {
                     "type": "integer",
                     "example": 40000
+                }
+            }
+        },
+        "dto.VendorOfferListResponse": {
+            "type": "object",
+            "properties": {
+                "offers": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.VendorOfferResponse"
+                    }
+                },
+                "pagination": {
+                    "$ref": "#/definitions/dto.VendorPaginationDTO"
+                }
+            }
+        },
+        "dto.VendorOfferResponse": {
+            "type": "object",
+            "properties": {
+                "allergens": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "allergens_declared": {
+                    "type": "boolean"
+                },
+                "cancellation_deadline": {
+                    "type": "string"
+                },
+                "category_id": {
+                    "type": "integer"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "discount_percent": {
+                    "type": "integer"
+                },
+                "discount_price": {
+                    "type": "integer"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "image_url": {
+                    "type": "string"
+                },
+                "images": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "max_per_user": {
+                    "type": "integer"
+                },
+                "offer_type": {
+                    "type": "string"
+                },
+                "original_price": {
+                    "type": "integer"
+                },
+                "pickup_end": {
+                    "type": "string"
+                },
+                "pickup_start": {
+                    "type": "string"
+                },
+                "published_at": {
+                    "type": "string"
+                },
+                "quantity_available": {
+                    "type": "integer"
+                },
+                "quantity_total": {
+                    "type": "integer"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "store_id": {
+                    "type": "string"
+                },
+                "title": {
+                    "type": "string"
+                },
+                "updated_at": {
+                    "type": "string"
                 }
             }
         },

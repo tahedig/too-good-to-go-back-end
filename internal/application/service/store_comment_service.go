@@ -30,11 +30,27 @@ func (s *storeCommentService) List(ctx context.Context, storeID, viewerID string
 	return page, storeCommentError(err)
 }
 
+func (s *storeCommentService) ListForAdmin(ctx context.Context, storeID, viewerID string, limit int, offset int64) (model.StoreCommentPage, error) {
+	if err := validateCommentID("store", storeID); err != nil {
+		return model.StoreCommentPage{}, err
+	}
+	page, err := s.repo.ListForAdmin(ctx, storeID, viewerID, limit, offset)
+	return page, storeCommentError(err)
+}
+
 func (s *storeCommentService) Get(ctx context.Context, storeID, commentID, viewerID string) (model.StoreComment, error) {
 	if err := validateCommentIDs(storeID, commentID); err != nil {
 		return model.StoreComment{}, err
 	}
 	comment, err := s.repo.Get(ctx, storeID, commentID, viewerID)
+	return comment, storeCommentError(err)
+}
+
+func (s *storeCommentService) GetForAdmin(ctx context.Context, storeID, commentID, viewerID string) (model.StoreComment, error) {
+	if err := validateCommentIDs(storeID, commentID); err != nil {
+		return model.StoreComment{}, err
+	}
+	comment, err := s.repo.GetForAdmin(ctx, storeID, commentID, viewerID)
 	return comment, storeCommentError(err)
 }
 
@@ -123,12 +139,63 @@ func validateCommentBody(body string) (string, error) {
 	return body, nil
 }
 
+func (s *storeCommentService) ListReportsForOwner(ctx context.Context, storeID, vendorUserID, status string, limit int, offset int64) (model.StoreCommentReportPage, error) {
+	if err := validateCommentID("store", storeID); err != nil {
+		return model.StoreCommentReportPage{}, err
+	}
+	status, err := validateReportFilterStatus(status)
+	if err != nil {
+		return model.StoreCommentReportPage{}, err
+	}
+	page, err := s.repo.ListReportsForOwner(ctx, storeID, vendorUserID, status, limit, offset)
+	return page, storeCommentError(err)
+}
+
+func (s *storeCommentService) ListReportsForAdmin(ctx context.Context, status string, limit int, offset int64) (model.StoreCommentReportPage, error) {
+	status, err := validateReportFilterStatus(status)
+	if err != nil {
+		return model.StoreCommentReportPage{}, err
+	}
+	page, err := s.repo.ListReportsForAdmin(ctx, status, limit, offset)
+	return page, storeCommentError(err)
+}
+
+func (s *storeCommentService) ReviewReport(ctx context.Context, reportID, adminUserID, status, reviewNote string) (model.StoreCommentReportItem, error) {
+	if err := validateCommentID("report", reportID); err != nil {
+		return model.StoreCommentReportItem{}, err
+	}
+	status = strings.TrimSpace(strings.ToLower(status))
+	if status != "reviewed" && status != "rejected" {
+		return model.StoreCommentReportItem{}, exception.NewBadRequest("status must be reviewed or rejected", nil)
+	}
+	reviewNote = strings.TrimSpace(reviewNote)
+	if reviewNote == "" || utf8.RuneCountInString(reviewNote) > 2000 || strings.ContainsRune(reviewNote, 0) {
+		return model.StoreCommentReportItem{}, exception.NewBadRequest("review_note must contain 1 to 2000 characters and no NUL characters", nil)
+	}
+	item, err := s.repo.ReviewReport(ctx, reportID, adminUserID, status, reviewNote)
+	return item, storeCommentError(err)
+}
+
+func validateReportFilterStatus(status string) (string, error) {
+	status = strings.TrimSpace(strings.ToLower(status))
+	switch status {
+	case "", "pending", "reviewed", "rejected":
+		return status, nil
+	default:
+		return "", exception.NewBadRequest("status must be pending, reviewed, or rejected", nil)
+	}
+}
+
 func storeCommentError(err error) error {
 	switch {
 	case errors.Is(err, repository.ErrStoreCommentNotFound):
 		return exception.NewNotFound("store or comment not found")
+	case errors.Is(err, repository.ErrStoreCommentReportNotFound):
+		return exception.NewNotFound("comment report not found")
 	case errors.Is(err, repository.ErrStoreCommentReportExists):
 		return exception.NewConflict("you have already reported this comment")
+	case errors.Is(err, repository.ErrStoreCommentReportAlreadyReview):
+		return exception.NewConflict("comment report has already been reviewed")
 	case errors.Is(err, repository.ErrStoreCommentReplyForbidden):
 		return exception.NewForbidden("only the store owner can reply to this comment")
 	default:

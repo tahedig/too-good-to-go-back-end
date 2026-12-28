@@ -61,6 +61,49 @@ func (h *storeReviewHandler) List(c *gin.Context) {
 	c.JSON(http.StatusOK, response)
 }
 
+// ListForAdmin godoc
+// @Summary      List reviews and rating summary for any non-deleted store (admin only)
+// @Description  Includes reviews on suspended, pending, and unapproved stores. Preserves the public StoreReviewListResponse format.
+// @Tags         admin-moderation
+// @Produce      json
+// @Security     BearerAuth
+// @Param        id path string true "Store UUID"
+// @Param        page query int false "Page number (default 1)"
+// @Param        limit query int false "Page size, 1-50 (default 20)"
+// @Success      200 {object} dto.StoreReviewListResponse
+// @Failure      400 {object} dto.ErrorResponse
+// @Failure      401 {object} dto.ErrorResponse
+// @Failure      403 {object} dto.ErrorResponse
+// @Failure      404 {object} dto.ErrorResponse
+// @Router       /admin/stores/{id}/reviews [get]
+func (h *storeReviewHandler) ListForAdmin(c *gin.Context) {
+	var query struct {
+		Page  int32 `form:"page,default=1"`
+		Limit int   `form:"limit,default=20"`
+	}
+	if err := c.ShouldBindQuery(&query); err != nil {
+		abortWithError(c, exception.NewBadRequest("page and limit must be integers", nil))
+		return
+	}
+
+	page, err := h.svc.ListForAdmin(c.Request.Context(), c.Param("id"), query.Page, query.Limit)
+	if err != nil {
+		abortWithError(c, err)
+		return
+	}
+	response := dto.StoreReviewListResponse{
+		Items:       make([]dto.StoreReviewResponse, len(page.Items)),
+		RatingAvg:   page.RatingAvg,
+		RatingCount: page.RatingCount,
+		Page:        query.Page,
+		HasMore:     int64(query.Page)*int64(query.Limit) < page.RatingCount,
+	}
+	for i, review := range page.Items {
+		response.Items[i] = dto.StoreReviewResponse(review)
+	}
+	c.JSON(http.StatusOK, response)
+}
+
 // Get godoc
 // @Summary      Get the signed-in customer's review of their order
 // @Tags         store-reviews

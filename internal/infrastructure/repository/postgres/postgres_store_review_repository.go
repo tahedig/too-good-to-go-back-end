@@ -24,6 +24,14 @@ const storeReviewColumns = `r.public_id::text, r.rating, r.body, r.created_at, r
 const customerReviewOrder = `o.public_id = $1 AND u.public_id = $2 AND u.status = 'active' AND u.deleted_at IS NULL`
 
 func (r *storeReviewRepository) List(ctx context.Context, storeID string, limit int, offset int64) (model.StoreReviewPage, error) {
+	return r.listWithFilter(ctx, storeID, limit, offset, `s.status = 'approved' AND s.deleted_at IS NULL`)
+}
+
+func (r *storeReviewRepository) ListForAdmin(ctx context.Context, storeID string, limit int, offset int64) (model.StoreReviewPage, error) {
+	return r.listWithFilter(ctx, storeID, limit, offset, `s.deleted_at IS NULL`)
+}
+
+func (r *storeReviewRepository) listWithFilter(ctx context.Context, storeID string, limit int, offset int64, storeFilter string) (model.StoreReviewPage, error) {
 	var page model.StoreReviewPage
 	// Keep the rating summary and page in the same snapshot.
 	err := pgx.BeginTxFunc(ctx, r.pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
@@ -31,7 +39,7 @@ func (r *storeReviewRepository) List(ctx context.Context, storeID string, limit 
 		err := tx.QueryRow(ctx, `
 			SELECT s.id, COALESCE(round(avg(r.rating), 2), 0)::float8, count(r.order_id)
 			FROM stores s LEFT JOIN store_reviews r ON r.store_id = s.id
-			WHERE s.public_id = $1 AND s.status = 'approved' AND s.deleted_at IS NULL
+			WHERE s.public_id = $1 AND `+storeFilter+`
 			GROUP BY s.id`, storeID).Scan(&id, &page.RatingAvg, &page.RatingCount)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return repository.ErrStoreReviewNotFound

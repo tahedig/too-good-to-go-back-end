@@ -15,6 +15,7 @@ type StoreCommentResponse struct {
 	AuthorDisplayName *string                    `json:"author_display_name" extensions:"x-nullable"`
 	LikeCount         int64                      `json:"like_count"`
 	LikedByViewer     bool                       `json:"liked_by_viewer"`
+	ReportedByViewer  bool                       `json:"reported_by_viewer"`
 	Reply             *StoreCommentReplyResponse `json:"reply" extensions:"x-nullable"`
 }
 
@@ -43,4 +44,31 @@ type StoreCommentReplyResponse struct {
 	Body      string    `json:"body"`
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
+}
+
+type StoreCommentReportItemResponse struct {
+	ID                       string     `json:"id"`
+	StoreID                  string     `json:"store_id"`
+	StoreName                string     `json:"store_name"`
+	CommentID                string     `json:"comment_id"`
+	CommentBody              string     `json:"comment_body"`
+	CommentAuthorDisplayName *string    `json:"comment_author_display_name" extensions:"x-nullable"`
+	ReporterDisplayName      *string    `json:"reporter_display_name" extensions:"x-nullable"`
+	Reason                   string     `json:"reason"`
+	Status                   string     `json:"status"`
+	ReviewNote               string     `json:"review_note"`
+	CreatedAt                time.Time  `json:"created_at"`
+	ReviewedAt               *time.Time `json:"reviewed_at,omitempty" extensions:"x-nullable"`
+}
+
+type StoreCommentReportListResponse struct {
+	Items      []StoreCommentReportItemResponse `json:"items"`
+	Page       int32                            `json:"page"`
+	HasMore    bool                             `json:"has_more"`
+	TotalCount int64                            `json:"total_count"`
+}
+
+type AdminReviewCommentReportRequest struct {
+	Status     string `json:"status" binding:"required"`
+	ReviewNote string `json:"review_note" binding:"required"`
 }

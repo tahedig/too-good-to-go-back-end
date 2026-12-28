@@ -35,6 +35,20 @@ func (s *storeReviewService) List(ctx context.Context, storeID string, page int3
 	return result, err
 }
 
+func (s *storeReviewService) ListForAdmin(ctx context.Context, storeID string, page int32, limit int) (model.StoreReviewPage, error) {
+	if !security.IsID(storeID) {
+		return model.StoreReviewPage{}, exception.NewBadRequest("store ID must be a UUID", nil)
+	}
+	if page < 1 || limit < 1 || limit > 50 {
+		return model.StoreReviewPage{}, exception.NewBadRequest("page must be positive and limit must be between 1 and 50", nil)
+	}
+	result, err := s.repo.ListForAdmin(ctx, storeID, limit, (int64(page)-1)*int64(limit))
+	if errors.Is(err, repository.ErrStoreReviewNotFound) {
+		return model.StoreReviewPage{}, exception.NewNotFound("store not found")
+	}
+	return result, err
+}
+
 func (s *storeReviewService) Get(ctx context.Context, orderID, customerID string) (model.StoreReview, error) {
 	if err := validateReviewOrderID(orderID); err != nil {
 		return model.StoreReview{}, err

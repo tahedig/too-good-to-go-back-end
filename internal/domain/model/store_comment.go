@@ -11,6 +11,7 @@ type StoreComment struct {
 	AuthorDisplayName *string
 	LikeCount         int64
 	LikedByViewer     bool
+	ReportedByViewer  bool
 	Reply             *StoreCommentReply
 }
 
@@ -33,4 +34,24 @@ type StoreCommentReply struct {
 type StoreCommentReport struct {
 	ID        string
 	CreatedAt time.Time
+}
+
+type StoreCommentReportItem struct {
+	ID                       string
+	StoreID                  string
+	StoreName                string
+	CommentID                string
+	CommentBody              string
+	CommentAuthorDisplayName *string
+	ReporterDisplayName      *string
+	Reason                   string
+	Status                   string
+	ReviewNote               string
+	CreatedAt                time.Time
+	ReviewedAt               *time.Time
+}
+
+type StoreCommentReportPage struct {
+	Items      []StoreCommentReportItem
+	TotalCount int64
 }
