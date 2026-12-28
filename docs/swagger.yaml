@@ -526,6 +526,17 @@ definitions:
       vendor_owner_name:
         type: string
     type: object
+  dto.AdminProfileResponse:
+    properties:
+      display_name:
+        type: string
+      phone:
+        type: string
+      role:
+        type: string
+      user_id:
+        type: string
+    type: object
   dto.AdminRejectSettlementRequest:
     properties:
       reason:
@@ -560,6 +571,16 @@ definitions:
       total:
         example: 2
         type: integer
+    type: object
+  dto.AdminReviewCommentReportRequest:
+    properties:
+      review_note:
+        type: string
+      status:
+        type: string
+    required:
+    - review_note
+    - status
     type: object
   dto.AdminSettingsUpdateRequest:
     properties:
@@ -749,15 +770,25 @@ definitions:
         items:
           $ref: '#/definitions/dto.FilterOption'
         type: array
+      nearby_radius_km:
+        example: 5
+        type: number
       offer_count:
         example: 22
         type: integer
+      pickup_day_range:
+        $ref: '#/definitions/dto.FilterPickupDayRange'
+      pickup_time:
+        $ref: '#/definitions/dto.FilterPickupTimeConfig'
       price:
         $ref: '#/definitions/dto.FilterPriceRange'
       sort_options:
         items:
           $ref: '#/definitions/dto.FilterOption'
         type: array
+      timezone:
+        example: Asia/Tehran
+        type: string
     type: object
   dto.CatalogueMapOffer:
     properties:
@@ -870,6 +901,9 @@ definitions:
       next_cursor:
         example: eyJzIjoibmVhcmVzdCIsImsxIjo2MDB9
         type: string
+      total_count:
+        example: 22
+        type: integer
     type: object
   dto.CatalogueStoreRef:
     properties:
@@ -910,6 +944,70 @@ definitions:
         example: نان صبحگاهی - شعبه شریعتی
         type: string
     type: object
+  dto.CreateVendorOfferRequest:
+    properties:
+      allergens:
+        items:
+          type: string
+        type: array
+      allergens_declared:
+        type: boolean
+      cancellation_deadline:
+        type: string
+      category_id:
+        type: integer
+      description:
+        type: string
+      discount_price:
+        type: integer
+      image_url:
+        type: string
+      images:
+        items:
+          type: string
+        type: array
+      max_per_user:
+        type: integer
+      offer_type:
+        type: string
+      original_price:
+        type: integer
+      pickup_date:
+        type: string
+      pickup_end:
+        type: string
+      pickup_end_time:
+        type: string
+      pickup_start:
+        type: string
+      pickup_start_time:
+        type: string
+      quantity:
+        type: integer
+      status:
+        type: string
+      title:
+        type: string
+    type: object
+  dto.CustomerLocationResponse:
+    properties:
+      latitude:
+        example: 35.7219
+        type: number
+      location_name:
+        example: تهران، ولیعصر
+        type: string
+      longitude:
+        example: 51.3347
+        type: number
+    type: object
+  dto.CustomerPreferencesResponse:
+    properties:
+      notifications_enabled:
+        type: boolean
+      pickup_reminders_enabled:
+        type: boolean
+    type: object
   dto.ErrorBody:
     properties:
       code:
@@ -941,6 +1039,27 @@ definitions:
       value:
         example: price_asc
         type: string
+    type: object
+  dto.FilterPickupDayRange:
+    properties:
+      max_days_ahead:
+        example: 2
+        type: integer
+      min_days_ahead:
+        example: 0
+        type: integer
+    type: object
+  dto.FilterPickupTimeConfig:
+    properties:
+      max:
+        example: "23:00"
+        type: string
+      min:
+        example: "08:00"
+        type: string
+      step_minutes:
+        example: 30
+        type: integer
     type: object
   dto.FilterPriceRange:
     properties:
@@ -992,6 +1111,37 @@ definitions:
       slug:
         example: bakery
         type: string
+    type: object
+  dto.LocationSearchItem:
+    properties:
+      address:
+        example: تهران، خیابان ولیعصر
+        type: string
+      city:
+        example: تهران
+        type: string
+      district:
+        example: ولیعصر
+        type: string
+      id:
+        example: tehran-valiasr
+        type: string
+      latitude:
+        example: 35.7219
+        type: number
+      location_name:
+        example: تهران، ولیعصر
+        type: string
+      longitude:
+        example: 51.3347
+        type: number
+    type: object
+  dto.LocationSearchResponse:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/dto.LocationSearchItem'
+        type: array
     type: object
   dto.MeResponse:
     properties:
@@ -1192,6 +1342,15 @@ definitions:
       display_name:
         example: Sam Example
         type: string
+      latitude:
+        example: 35.7219
+        type: number
+      location_name:
+        example: تهران، ولیعصر
+        type: string
+      longitude:
+        example: 51.3347
+        type: number
       phone:
         example: "+989123456789"
         type: string
@@ -1415,6 +1574,27 @@ definitions:
         example: از پیشخوان تحویل بگیرید.
         type: string
     type: object
+  dto.ReverseGeocodeResponse:
+    properties:
+      address:
+        example: تهران، خیابان ولیعصر
+        type: string
+      city:
+        example: تهران
+        type: string
+      district:
+        example: ولیعصر
+        type: string
+      latitude:
+        example: 35.7219
+        type: number
+      location_name:
+        example: تهران، ولیعصر
+        type: string
+      longitude:
+        example: 51.3347
+        type: number
+    type: object
   dto.StoreCommentLikeResponse:
     properties:
       like_count:
@@ -1443,6 +1623,49 @@ definitions:
         type: string
       updated_at:
         type: string
+    type: object
+  dto.StoreCommentReportItemResponse:
+    properties:
+      comment_author_display_name:
+        type: string
+        x-nullable: true
+      comment_body:
+        type: string
+      comment_id:
+        type: string
+      created_at:
+        type: string
+      id:
+        type: string
+      reason:
+        type: string
+      reporter_display_name:
+        type: string
+        x-nullable: true
+      review_note:
+        type: string
+      reviewed_at:
+        type: string
+        x-nullable: true
+      status:
+        type: string
+      store_id:
+        type: string
+      store_name:
+        type: string
+    type: object
+  dto.StoreCommentReportListResponse:
+    properties:
+      has_more:
+        type: boolean
+      items:
+        items:
+          $ref: '#/definitions/dto.StoreCommentReportItemResponse'
+        type: array
+      page:
+        type: integer
+      total_count:
+        type: integer
     type: object
   dto.StoreCommentReportRequest:
     properties:
@@ -1488,6 +1711,8 @@ definitions:
         allOf:
         - $ref: '#/definitions/dto.StoreCommentReplyResponse'
         x-nullable: true
+      reported_by_viewer:
+        type: boolean
       updated_at:
         type: string
     type: object
@@ -1627,82 +1852,6 @@ definitions:
         example: شنبه تا چهارشنبه · ۰۸:۰۰ تا ۱۹:۰۰
         type: string
     type: object
-  dto.UpdateAdminStatusRequest:
-    properties:
-      is_active:
-        example: false
-        type: boolean
-    type: object
-  dto.UpdateProfileRequest:
-    properties:
-      display_name:
-        type: string
-    type: object
-  dto.UpdateStoreRequest:
-    properties:
-      biography:
-        example: نانوایی محلی با نان‌های تازه و شیرینی‌های پخت روز.
-        type: string
-      category_id:
-        example: 1
-        type: integer
-      images:
-        items:
-          $ref: '#/definitions/dto.StoreImageDTO'
-        type: array
-      location:
-        $ref: '#/definitions/dto.StoreLocationResponse'
-      name:
-        example: نان صبحگاهی
-        type: string
-      phone:
-        example: "09124550120"
-        type: string
-      pickup_address:
-        example: تهران، خیابان ولیعصر، پلاک ۱۲
-        type: string
-      pickup_instructions:
-        example: تحویل از پیشخوان نانوایی، ورودی خیابان ولیعصر.
-        type: string
-      working_hours:
-        items:
-          $ref: '#/definitions/dto.WorkingHourDTO'
-        type: array
-    type: object
-  dto.UpdateVendorOrderStatusRequest:
-    properties:
-      reason:
-        example: عدم مراجعه مشتری
-        type: string
-      status:
-        enum:
-        - ready_for_pickup
-        - ready
-        - cancelled
-        - no_show
-        example: ready_for_pickup
-        type: string
-    required:
-    - status
-    type: object
-  dto.UpdateVendorOrderStatusResponse:
-    properties:
-      message:
-        example: وضعیت سفارش با موفقیت به‌روزرسانی شد
-        type: string
-      order_id:
-        example: ord_12345
-        type: string
-      status:
-        example: ready_for_pickup
-        type: string
-      success:
-        example: true
-        type: boolean
-      updated_at:
-        example: "2026-10-19T18:00:00Z"
-        type: string
-    type: object
   dto.StoreReviewCreateRequest:
     properties:
       body:
@@ -1752,6 +1901,161 @@ definitions:
         maximum: 5
         minimum: 1
         type: integer
+    type: object
+  dto.UpdateAccountPreferencesRequest:
+    properties:
+      new_order_notifications_enabled:
+        type: boolean
+      notifications_enabled:
+        type: boolean
+      pickup_reminders_enabled:
+        type: boolean
+    type: object
+  dto.UpdateAdminProfileRequest:
+    properties:
+      display_name:
+        type: string
+    required:
+    - display_name
+    type: object
+  dto.UpdateAdminStatusRequest:
+    properties:
+      is_active:
+        example: false
+        type: boolean
+    type: object
+  dto.UpdateCustomerLocationRequest:
+    properties:
+      latitude:
+        example: 35.7219
+        type: number
+      location_name:
+        example: تهران، ولیعصر
+        type: string
+      longitude:
+        example: 51.3347
+        type: number
+    type: object
+  dto.UpdateProfileRequest:
+    properties:
+      display_name:
+        type: string
+      latitude:
+        type: number
+      location_name:
+        type: string
+      longitude:
+        type: number
+    type: object
+  dto.UpdateStoreRequest:
+    properties:
+      biography:
+        example: نانوایی محلی با نان‌های تازه و شیرینی‌های پخت روز.
+        type: string
+      category_id:
+        example: 1
+        type: integer
+      images:
+        items:
+          $ref: '#/definitions/dto.StoreImageDTO'
+        type: array
+      location:
+        $ref: '#/definitions/dto.StoreLocationResponse'
+      name:
+        example: نان صبحگاهی
+        type: string
+      phone:
+        example: "09124550120"
+        type: string
+      pickup_address:
+        example: تهران، خیابان ولیعصر، پلاک ۱۲
+        type: string
+      pickup_instructions:
+        example: تحویل از پیشخوان نانوایی، ورودی خیابان ولیعصر.
+        type: string
+      working_hours:
+        items:
+          $ref: '#/definitions/dto.WorkingHourDTO'
+        type: array
+    type: object
+  dto.UpdateVendorOfferRequest:
+    properties:
+      allergens:
+        items:
+          type: string
+        type: array
+      allergens_declared:
+        type: boolean
+      cancellation_deadline:
+        type: string
+      category_id:
+        type: integer
+      description:
+        type: string
+      discount_price:
+        type: integer
+      image_url:
+        type: string
+      images:
+        items:
+          type: string
+        type: array
+      max_per_user:
+        type: integer
+      offer_type:
+        type: string
+      original_price:
+        type: integer
+      pickup_date:
+        type: string
+      pickup_end:
+        type: string
+      pickup_end_time:
+        type: string
+      pickup_start:
+        type: string
+      pickup_start_time:
+        type: string
+      quantity:
+        type: integer
+      status:
+        type: string
+      title:
+        type: string
+    type: object
+  dto.UpdateVendorOrderStatusRequest:
+    properties:
+      reason:
+        example: عدم مراجعه مشتری
+        type: string
+      status:
+        enum:
+        - ready_for_pickup
+        - ready
+        - cancelled
+        - no_show
+        example: ready_for_pickup
+        type: string
+    required:
+    - status
+    type: object
+  dto.UpdateVendorOrderStatusResponse:
+    properties:
+      message:
+        example: وضعیت سفارش با موفقیت به‌روزرسانی شد
+        type: string
+      order_id:
+        example: ord_12345
+        type: string
+      status:
+        example: ready_for_pickup
+        type: string
+      success:
+        example: true
+        type: boolean
+      updated_at:
+        example: "2026-10-19T18:00:00Z"
+        type: string
     type: object
   dto.VendorCountsResponse:
     properties:
@@ -1973,6 +2277,21 @@ definitions:
         example: 37
         type: integer
     type: object
+  dto.VendorMediaUploadResponse:
+    properties:
+      content_type:
+        example: image/jpeg
+        type: string
+      id:
+        example: a1b2c3d4-e5f6-7890-abcd-ef1234567890
+        type: string
+      size:
+        example: 124560
+        type: integer
+      url:
+        example: http://localhost:9000/tgtg-media/a1b2c3d4.jpg
+        type: string
+    type: object
   dto.VendorNearestReservationResponse:
     properties:
       created_at:
@@ -2023,6 +2342,68 @@ definitions:
       total_amount:
         example: 40000
         type: integer
+    type: object
+  dto.VendorOfferListResponse:
+    properties:
+      offers:
+        items:
+          $ref: '#/definitions/dto.VendorOfferResponse'
+        type: array
+      pagination:
+        $ref: '#/definitions/dto.VendorPaginationDTO'
+    type: object
+  dto.VendorOfferResponse:
+    properties:
+      allergens:
+        items:
+          type: string
+        type: array
+      allergens_declared:
+        type: boolean
+      cancellation_deadline:
+        type: string
+      category_id:
+        type: integer
+      created_at:
+        type: string
+      description:
+        type: string
+      discount_percent:
+        type: integer
+      discount_price:
+        type: integer
+      id:
+        type: string
+      image_url:
+        type: string
+      images:
+        items:
+          type: string
+        type: array
+      max_per_user:
+        type: integer
+      offer_type:
+        type: string
+      original_price:
+        type: integer
+      pickup_end:
+        type: string
+      pickup_start:
+        type: string
+      published_at:
+        type: string
+      quantity_available:
+        type: integer
+      quantity_total:
+        type: integer
+      status:
+        type: string
+      store_id:
+        type: string
+      title:
+        type: string
+      updated_at:
+        type: string
     type: object
   dto.VendorOrderItemResponse:
     properties:
@@ -2439,6 +2820,145 @@ info:
   title: Too Good To Go API
   version: "1.0"
 paths:
+  /account/preferences:
+    get:
+      description: Customers receive {notifications_enabled, pickup_reminders_enabled}.
+        Vendors receive {new_order_notifications_enabled, pickup_reminders_enabled}.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.CustomerPreferencesResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Get authenticated account notification preferences
+      tags:
+      - account
+    patch:
+      consumes:
+      - application/json
+      description: Customers update notifications_enabled / pickup_reminders_enabled.
+        Vendors update new_order_notifications_enabled / pickup_reminders_enabled.
+      parameters:
+      - description: Preferences update payload
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/dto.UpdateAccountPreferencesRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.CustomerPreferencesResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Update authenticated account notification preferences
+      tags:
+      - account
+  /admin/comment-reports:
+    get:
+      parameters:
+      - description: Page number (default 1)
+        in: query
+        name: page
+        type: integer
+      - description: Page size, 1-50 (default 20)
+        in: query
+        name: limit
+        type: integer
+      - description: Filter by report status (pending, reviewed, rejected)
+        in: query
+        name: status
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.StoreCommentReportListResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List all reported comments (admin only)
+      tags:
+      - admin-moderation
+  /admin/comment-reports/{id}:
+    patch:
+      consumes:
+      - application/json
+      parameters:
+      - description: Report UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Moderation decision and required review note
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/dto.AdminReviewCommentReportRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.StoreCommentReportItemResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "409":
+          description: Report already reviewed
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Review or reject a reported comment (admin only)
+      tags:
+      - admin-moderation
   /admin/customers:
     get:
       parameters:
@@ -2859,6 +3379,63 @@ paths:
       summary: Global order detail (admin)
       tags:
       - admin
+  /admin/profile:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.AdminProfileResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Get the authenticated admin profile
+      tags:
+      - admin
+    patch:
+      consumes:
+      - application/json
+      description: Phone and role are read-only and protected from updates.
+      parameters:
+      - description: Display name update payload
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/dto.UpdateAdminProfileRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.AdminProfileResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Update the authenticated admin's display name
+      tags:
+      - admin
   /admin/settings:
     patch:
       consumes:
@@ -3035,6 +3612,95 @@ paths:
       summary: Update permitted store profile fields (admin)
       tags:
       - admin
+  /admin/stores/{id}/comments:
+    get:
+      description: Includes comments on suspended, pending, and unapproved stores.
+        Preserves the public StoreCommentListResponse format.
+      parameters:
+      - description: Store UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Page number (default 1)
+        in: query
+        name: page
+        type: integer
+      - description: Page size, 1-50 (default 20)
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.StoreCommentListResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List comments for any non-deleted store (admin only)
+      tags:
+      - admin-moderation
+  /admin/stores/{id}/comments/{commentId}:
+    get:
+      description: Includes comments on suspended, pending, and unapproved stores.
+        Preserves the public StoreCommentResponse format.
+      parameters:
+      - description: Store UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Comment UUID
+        in: path
+        name: commentId
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.StoreCommentResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Get a comment for any non-deleted store (admin only)
+      tags:
+      - admin-moderation
   /admin/stores/{id}/offers:
     get:
       parameters:
@@ -3117,6 +3783,52 @@ paths:
       summary: List store orders (admin)
       tags:
       - admin
+  /admin/stores/{id}/reviews:
+    get:
+      description: Includes reviews on suspended, pending, and unapproved stores.
+        Preserves the public StoreReviewListResponse format.
+      parameters:
+      - description: Store UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Page number (default 1)
+        in: query
+        name: page
+        type: integer
+      - description: Page size, 1-50 (default 20)
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.StoreReviewListResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List reviews and rating summary for any non-deleted store (admin only)
+      tags:
+      - admin-moderation
   /admin/stores/{id}/status:
     patch:
       consumes:
@@ -3578,6 +4290,62 @@ paths:
       summary: Verify a one-time password and log in
       tags:
       - auth
+  /customer/location:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.CustomerLocationResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Get the customer's preferred location
+      tags:
+      - customer
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: Preferred location payload
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/dto.UpdateCustomerLocationRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.CustomerLocationResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Update the customer's preferred location
+      tags:
+      - customer
   /customer/profile:
     get:
       produces:
@@ -3631,7 +4399,7 @@ paths:
             $ref: '#/definitions/dto.ErrorResponse'
       security:
       - BearerAuth: []
-      summary: Update the customer display name
+      summary: Update the customer profile
       tags:
       - customer
   /favorites/offers:
@@ -3918,11 +4686,74 @@ paths:
       summary: Today's tasty opportunities
       tags:
       - home
+  /locations/reverse-geocode:
+    get:
+      parameters:
+      - description: Latitude (-90 to 90)
+        in: query
+        name: lat
+        required: true
+        type: number
+      - description: Longitude (-180 to 180)
+        in: query
+        name: lng
+        required: true
+        type: number
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.ReverseGeocodeResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+      summary: Reverse geocode coordinates to a Persian location label
+      tags:
+      - locations
+  /locations/search:
+    get:
+      parameters:
+      - description: Persian location or neighborhood query
+        in: query
+        name: q
+        required: true
+        type: string
+      - description: Maximum number of results (1-20, default 10)
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.LocationSearchResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+      summary: Search Persian locations and neighborhoods for manual selection
+      tags:
+      - locations
   /offers:
     get:
-      description: 'کاتالوگ آفرها با جستجو، فیلتر، مرتب‌سازی و pagination (cursor).
-        فقط آفرهای قابل خرید نمایش داده می‌شوند. اگر sort ارسال نشود: با lat/lng نزدیک‌ترین،
-        وگرنه جدیدترین. با تغییر فیلتر یا sort باید cursor را از اول شروع کرد.'
+      description: 'کاتالوگ آفرها با جستجوی هیبرید (معنایی + فازی + متنی)، فیلتر،
+        مرتب‌سازی و pagination (cursor). فقط آفرهای قابل خرید نمایش داده می‌شوند.
+        اگر sort ارسال نشود: با q غیرخالی «relevance» (مرتبط‌ترین)، بدون q با lat/lng
+        «nearest» (نزدیک‌ترین)، وگرنه «newest» (جدیدترین). با تغییر q، فیلتر یا sort
+        باید cursor را از اول شروع کرد.'
       parameters:
       - description: Search text (offer title or store name)
         in: query
@@ -3994,6 +4825,7 @@ paths:
         type: number
       - description: Sort order
         enum:
+        - relevance
         - nearest
         - price_asc
         - price_desc
@@ -4435,6 +5267,46 @@ paths:
       summary: Create a reservation (checkout)
       tags:
       - reservations
+  /reservations/{id}:
+    get:
+      description: Returns the persisted reservation confirmation details, reference,
+        pickup code and current status. Enforces customer ownership (reservations
+        owned by other users return 404).
+      parameters:
+      - description: Reservation public ID (UUID)
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.ReservationResponse'
+        "400":
+          description: 'BAD_REQUEST: invalid reservation id'
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "401":
+          description: 'UNAUTHORIZED: missing or invalid bearer token'
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "404":
+          description: 'NOT_FOUND: reservation does not exist or belongs to another
+            customer'
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Get reservation confirmation details
+      tags:
+      - reservations
   /stores/{id}:
     get:
       description: Returns public store information, schedule, and available food
@@ -4467,7 +5339,8 @@ paths:
   /stores/{id}/comments:
     get:
       description: Bearer authentication is optional. Guests receive liked_by_viewer
-        false. The total count covers all comments visible on the store.
+        and reported_by_viewer as false. The total count covers all comments visible
+        on the store.
       parameters:
       - description: Store UUID
         in: path
@@ -4499,7 +5372,6 @@ paths:
             $ref: '#/definitions/dto.ErrorResponse'
       security:
       - BearerAuth: []
-      - {}
       summary: List comments for an approved store
       tags:
       - store-comments
@@ -4585,7 +5457,7 @@ paths:
       - store-comments
     get:
       description: Bearer authentication is optional. Guests receive liked_by_viewer
-        false.
+        and reported_by_viewer as false.
       parameters:
       - description: Store UUID
         in: path
@@ -4614,7 +5486,6 @@ paths:
             $ref: '#/definitions/dto.ErrorResponse'
       security:
       - BearerAuth: []
-      - {}
       summary: Get a comment for an approved store
       tags:
       - store-comments
@@ -4866,8 +5737,10 @@ paths:
       - store-comments
   /stores/{id}/offers:
     get:
-      description: آفرهای یک فروشگاه با همان فیلترها و cursor کاتالوگ. {id} همان public
-        id فروشگاه است. فروشگاه ناشناس یا غیرفعال لیست خالی می‌دهد.
+      description: 'آفرهای یک فروشگاه با همان جستجوی هیبرید، فیلترها و cursor کاتالوگ.
+        {id} همان public id فروشگاه است. اگر sort ارسال نشود: با q غیرخالی «relevance»،
+        بدون q با lat/lng «nearest»، وگرنه «newest». فروشگاه ناشناس یا غیرفعال لیست
+        خالی می‌دهد.'
       parameters:
       - description: Store public id (UUID)
         in: path
@@ -4938,6 +5811,7 @@ paths:
         type: number
       - description: Sort order
         enum:
+        - relevance
         - nearest
         - price_asc
         - price_desc
@@ -5127,6 +6001,130 @@ paths:
       summary: Vendor dashboard summary
       tags:
       - vendor
+  /vendor/media:
+    post:
+      consumes:
+      - multipart/form-data
+      parameters:
+      - description: Image file (jpeg, png, webp)
+        in: formData
+        name: file
+        required: true
+        type: file
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/dto.VendorMediaUploadResponse'
+      security:
+      - BearerAuth: []
+      summary: Upload a vendor image
+      tags:
+      - vendor-media
+  /vendor/offers/{offerId}:
+    delete:
+      parameters:
+      - description: Offer ID
+        in: path
+        name: offerId
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+      security:
+      - BearerAuth: []
+      summary: Delete a vendor offer
+      tags:
+      - vendor-offers
+    get:
+      parameters:
+      - description: Offer ID
+        in: path
+        name: offerId
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.VendorOfferResponse'
+      security:
+      - BearerAuth: []
+      summary: Get a vendor offer
+      tags:
+      - vendor-offers
+    patch:
+      consumes:
+      - application/json
+      parameters:
+      - description: Offer ID
+        in: path
+        name: offerId
+        required: true
+        type: string
+      - description: Offer update payload
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/dto.UpdateVendorOfferRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.VendorOfferResponse'
+      security:
+      - BearerAuth: []
+      summary: Update a vendor offer
+      tags:
+      - vendor-offers
+  /vendor/offers/{offerId}/publish:
+    post:
+      parameters:
+      - description: Offer ID
+        in: path
+        name: offerId
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.VendorOfferResponse'
+      security:
+      - BearerAuth: []
+      summary: Publish a vendor offer
+      tags:
+      - vendor-offers
+  /vendor/offers/{offerId}/unpublish:
+    post:
+      parameters:
+      - description: Offer ID
+        in: path
+        name: offerId
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.VendorOfferResponse'
+      security:
+      - BearerAuth: []
+      summary: Unpublish a vendor offer
+      tags:
+      - vendor-offers
   /vendor/orders:
     get:
       description: Lists orders and reservations for the vendor's active store with
@@ -5576,6 +6574,113 @@ paths:
       summary: Update vendor store information
       tags:
       - vendor
+  /vendor/stores/{id}/comment-reports:
+    get:
+      parameters:
+      - description: Store UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Page number (default 1)
+        in: query
+        name: page
+        type: integer
+      - description: Page size, 1-50 (default 20)
+        in: query
+        name: limit
+        type: integer
+      - description: Filter by report status (pending, reviewed, rejected)
+        in: query
+        name: status
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.StoreCommentReportListResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List reported comments for a store owned by the vendor
+      tags:
+      - vendor-stores
+  /vendor/stores/{id}/offers:
+    get:
+      parameters:
+      - description: Store ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Filter by status
+        in: query
+        name: status
+        type: string
+      - description: Page number
+        in: query
+        name: page
+        type: integer
+      - description: Items per page
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.VendorOfferListResponse'
+      security:
+      - BearerAuth: []
+      summary: List vendor store offers
+      tags:
+      - vendor-offers
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Store ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Offer payload
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/dto.CreateVendorOfferRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/dto.VendorOfferResponse'
+      security:
+      - BearerAuth: []
+      summary: Create a vendor offer
+      tags:
+      - vendor-offers
 securityDefinitions:
   BearerAuth:
     description: 'Enter your JWT as: Bearer <token>'

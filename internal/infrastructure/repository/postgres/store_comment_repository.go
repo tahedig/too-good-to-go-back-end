@@ -27,9 +27,18 @@ const storeCommentColumns = `c.public_id::text, u.public_id::text, c.body, c.cre
 	NULLIF(btrim(u.full_name), ''),
 	(SELECT count(*) FROM store_comment_likes l WHERE l.comment_id = c.public_id),
 	EXISTS (SELECT 1 FROM store_comment_likes l WHERE l.comment_id = c.public_id AND l.user_id = viewer.id),
+	EXISTS (SELECT 1 FROM store_comment_reports rep WHERE rep.comment_id = c.public_id AND rep.reporter_id = viewer.public_id),
 	reply.body, reply.created_at, reply.updated_at`
 
 func (r *storeCommentRepository) List(ctx context.Context, storeID, viewerID string, limit int, offset int64) (model.StoreCommentPage, error) {
+	return r.listWithFilter(ctx, storeID, viewerID, limit, offset, visibleStoreCommentStore)
+}
+
+func (r *storeCommentRepository) ListForAdmin(ctx context.Context, storeID, viewerID string, limit int, offset int64) (model.StoreCommentPage, error) {
+	return r.listWithFilter(ctx, storeID, viewerID, limit, offset, `s.deleted_at IS NULL`)
+}
+
+func (r *storeCommentRepository) listWithFilter(ctx context.Context, storeID, viewerID string, limit int, offset int64, storeFilter string) (model.StoreCommentPage, error) {
 	var page model.StoreCommentPage
 	err := pgx.BeginTxFunc(ctx, r.pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
 		var id int64
@@ -38,7 +47,7 @@ func (r *storeCommentRepository) List(ctx context.Context, storeID, viewerID str
 			  (SELECT count(*) FROM store_comments c
 			   JOIN users u ON u.id = c.author_id AND `+visibleStoreCommentAuthor+`
 			   WHERE c.store_id = s.id)
-			FROM stores s WHERE s.public_id = $1 AND `+visibleStoreCommentStore, storeID).Scan(&id, &page.TotalCount)
+			FROM stores s WHERE s.public_id = $1 AND `+storeFilter, storeID).Scan(&id, &page.TotalCount)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return repository.ErrStoreCommentNotFound
 		}
@@ -67,6 +76,14 @@ func (r *storeCommentRepository) List(ctx context.Context, storeID, viewerID str
 }
 
 func (r *storeCommentRepository) Get(ctx context.Context, storeID, commentID, viewerID string) (model.StoreComment, error) {
+	return r.getWithFilter(ctx, storeID, commentID, viewerID, visibleStoreCommentStore)
+}
+
+func (r *storeCommentRepository) GetForAdmin(ctx context.Context, storeID, commentID, viewerID string) (model.StoreComment, error) {
+	return r.getWithFilter(ctx, storeID, commentID, viewerID, `s.deleted_at IS NULL`)
+}
+
+func (r *storeCommentRepository) getWithFilter(ctx context.Context, storeID, commentID, viewerID, storeFilter string) (model.StoreComment, error) {
 	return scanStoreComment(r.pool.QueryRow(ctx, `
 		SELECT `+storeCommentColumns+`
 		FROM stores s
@@ -74,7 +91,7 @@ func (r *storeCommentRepository) Get(ctx context.Context, storeID, commentID, vi
 		JOIN users u ON u.id = c.author_id AND `+visibleStoreCommentAuthor+`
 		LEFT JOIN users viewer ON viewer.public_id = NULLIF($3, '')::uuid
 		LEFT JOIN store_comment_replies reply ON reply.comment_id = c.public_id
-		WHERE s.public_id = $1 AND c.public_id = $2 AND `+visibleStoreCommentStore, storeID, commentID, viewerID))
+		WHERE s.public_id = $1 AND c.public_id = $2 AND `+storeFilter, storeID, commentID, viewerID))
 }
 
 func (r *storeCommentRepository) Create(ctx context.Context, storeID, authorID, body string) (model.StoreComment, error) {
@@ -126,7 +143,8 @@ func scanStoreComment(row pgx.Row) (model.StoreComment, error) {
 	var replyBody *string
 	var replyCreatedAt, replyUpdatedAt *time.Time
 	err := row.Scan(&c.ID, &c.AuthorID, &c.Body, &c.CreatedAt, &c.UpdatedAt,
-		&c.AuthorDisplayName, &c.LikeCount, &c.LikedByViewer, &replyBody, &replyCreatedAt, &replyUpdatedAt)
+		&c.AuthorDisplayName, &c.LikeCount, &c.LikedByViewer, &c.ReportedByViewer,
+		&replyBody, &replyCreatedAt, &replyUpdatedAt)
 	// All reply fields are non-null when the joined row exists.
 	if err == nil && replyBody != nil {
 		c.Reply = &model.StoreCommentReply{Body: *replyBody, CreatedAt: *replyCreatedAt, UpdatedAt: *replyUpdatedAt}

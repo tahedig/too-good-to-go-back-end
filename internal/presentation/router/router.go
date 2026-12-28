@@ -23,20 +23,21 @@ import (
 
 // Handlers groups every HTTP handler. Add new feature handlers here.
 type Handlers struct {
-	Health       handlerinterface.HealthHandler
-	Auth         handlerinterface.AuthHandler
-	Protected    handlerinterface.ProtectedHandler
-	Store        handlerinterface.StoreHandler
-	StoreRequest handlerinterface.StoreRequestHandler
-	PublicStore  handlerinterface.PublicStoreHandler
-	Catalogue    handlerinterface.CatalogueHandler
-	UserAuth     middlewareinterface.UserAuth
-	Order        handlerinterface.OrderHandler
-	Reservation  handlerinterface.ReservationHandler
-	Profile      handlerinterface.ProfileHandler
-	Location     handlerinterface.LocationHandler
-	StoreComment handlerinterface.StoreCommentHandler
-	StoreReview  handlerinterface.StoreReviewHandler
+	Health             handlerinterface.HealthHandler
+	Auth               handlerinterface.AuthHandler
+	Protected          handlerinterface.ProtectedHandler
+	Store              handlerinterface.StoreHandler
+	StoreRequest       handlerinterface.StoreRequestHandler
+	PublicStore        handlerinterface.PublicStoreHandler
+	Catalogue          handlerinterface.CatalogueHandler
+	UserAuth           middlewareinterface.UserAuth
+	Order              handlerinterface.OrderHandler
+	Reservation        handlerinterface.ReservationHandler
+	Profile            handlerinterface.ProfileHandler
+	AccountPreferences handlerinterface.AccountPreferencesHandler
+	Location           handlerinterface.LocationHandler
+	StoreComment       handlerinterface.StoreCommentHandler
+	StoreReview        handlerinterface.StoreReviewHandler
 	// VendorApproval serves the admin panel's store review (/admin/vendors).
 	VendorApproval handlerinterface.VendorApprovalHandler
 	// VendorDashboard serves the authenticated vendor's dashboard (/vendor/dashboard).
@@ -116,7 +117,7 @@ func New(
 	r.GET(seedmedia.URLPrefix+":name", seedmedia.GinHandler())
 	r.HEAD(seedmedia.URLPrefix+":name", seedmedia.GinHandler())
 
-	if authMW == nil && (h.Protected != nil || h.Store != nil || h.StoreRequest != nil || h.Profile != nil || h.Order != nil || h.Reservation != nil || h.VendorApproval != nil || h.VendorDashboard != nil || h.VendorOffer != nil || h.VendorFinance != nil || h.VendorMedia != nil || h.AdminDashboard != nil || h.AdminStore != nil || h.AdminStoreManagement != nil || h.AdminGlobal != nil || h.AdminPanel != nil) {
+	if authMW == nil && (h.Protected != nil || h.Store != nil || h.StoreRequest != nil || h.Profile != nil || h.AccountPreferences != nil || h.Order != nil || h.Reservation != nil || h.VendorApproval != nil || h.VendorDashboard != nil || h.VendorOffer != nil || h.VendorFinance != nil || h.VendorMedia != nil || h.AdminDashboard != nil || h.AdminStore != nil || h.AdminStoreManagement != nil || h.AdminGlobal != nil || h.AdminPanel != nil) {
 		// Refuse to start rather than serve private routes unauthenticated.
 		return nil, errors.New("router: auth middleware is required for protected routes")
 	}
@@ -170,6 +171,12 @@ func New(
 		customer.PATCH("/location", h.Profile.UpdateLocation)
 	}
 
+	if h.AccountPreferences != nil {
+		account := r.Group("/account", authMW.Authenticate())
+		account.GET("/preferences", h.AccountPreferences.Get)
+		account.PATCH("/preferences", h.AccountPreferences.Update)
+	}
+
 	// Any signed-in user may list their own orders: a vendor or admin can
 	// also buy, and the query is always scoped to the caller.
 	if h.Order != nil {
@@ -184,8 +191,21 @@ func New(
 	}
 
 	// Admin only: every /admin route needs a valid token with the admin role.
-	if h.VendorApproval != nil || h.AdminDashboard != nil || h.AdminStore != nil || h.AdminStoreManagement != nil || h.AdminGlobal != nil || h.AdminPanel != nil {
+	if h.VendorApproval != nil || h.AdminDashboard != nil || h.AdminStore != nil || h.AdminStoreManagement != nil || h.AdminGlobal != nil || h.AdminPanel != nil || h.StoreComment != nil || h.StoreReview != nil || h.Profile != nil {
 		admin := r.Group("/admin", authMW.Authenticate(), authMW.RequireRoles(enum.RoleAdmin))
+		if h.Profile != nil {
+			admin.GET("/profile", h.Profile.GetAdminProfile)
+			admin.PATCH("/profile", h.Profile.UpdateAdminProfile)
+		}
+		if h.StoreComment != nil {
+			admin.GET("/comment-reports", h.StoreComment.ListReportsForAdmin)
+			admin.PATCH("/comment-reports/:id", h.StoreComment.ReviewReport)
+			admin.GET("/stores/:id/comments", h.StoreComment.ListForAdmin)
+			admin.GET("/stores/:id/comments/:commentId", h.StoreComment.GetForAdmin)
+		}
+		if h.StoreReview != nil {
+			admin.GET("/stores/:id/reviews", h.StoreReview.ListForAdmin)
+		}
 		if h.AdminGlobal != nil {
 			admin.GET("/offers", h.AdminGlobal.ListOffers)
 			admin.GET("/orders", h.AdminGlobal.ListOrders)
@@ -298,5 +318,8 @@ func mountVendorRoutes(group *gin.RouterGroup, h Handlers) {
 	}
 	if h.VendorMedia != nil {
 		group.POST("/media", h.VendorMedia.Upload)
+	}
+	if h.StoreComment != nil {
+		group.GET("/stores/:id/comment-reports", h.StoreComment.ListReportsForOwner)
 	}
 }

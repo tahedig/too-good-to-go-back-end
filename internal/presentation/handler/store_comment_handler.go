@@ -23,7 +23,7 @@ func NewStoreCommentHandler(svc serviceinterface.StoreCommentService) handlerint
 
 // List godoc
 // @Summary List comments for an approved store
-// @Description Bearer authentication is optional. Guests receive liked_by_viewer false. The total count covers all comments visible on the store.
+// @Description Bearer authentication is optional. Guests receive liked_by_viewer and reported_by_viewer as false. The total count covers all comments visible on the store.
 // @Security BearerAuth
 // @Tags store-comments
 // @Produce json
@@ -64,7 +64,7 @@ func (h *storeCommentHandler) List(c *gin.Context) {
 
 // Get godoc
 // @Summary Get a comment for an approved store
-// @Description Bearer authentication is optional. Guests receive liked_by_viewer false.
+// @Description Bearer authentication is optional. Guests receive liked_by_viewer and reported_by_viewer as false.
 // @Security BearerAuth
 // @Tags store-comments
 // @Produce json
@@ -169,6 +169,7 @@ func toStoreCommentResponse(comment model.StoreComment) dto.StoreCommentResponse
 		CreatedAt: comment.CreatedAt, UpdatedAt: comment.UpdatedAt,
 		AuthorDisplayName: comment.AuthorDisplayName,
 		LikeCount:         comment.LikeCount, LikedByViewer: comment.LikedByViewer,
-		Reply: (*dto.StoreCommentReplyResponse)(comment.Reply),
+		ReportedByViewer: comment.ReportedByViewer,
+		Reply:            (*dto.StoreCommentReplyResponse)(comment.Reply),
 	}
 }

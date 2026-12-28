@@ -142,6 +142,71 @@ func (h *profileHandler) UpdateLocation(c *gin.Context) {
 	})
 }
 
+// GetAdminProfile godoc
+// @Summary   Get the authenticated admin profile
+// @Tags      admin
+// @Produce   json
+// @Security  BearerAuth
+// @Success   200 {object} dto.AdminProfileResponse
+// @Failure   401 {object} dto.ErrorResponse
+// @Failure   403 {object} dto.ErrorResponse
+// @Router    /admin/profile [get]
+func (h *profileHandler) GetAdminProfile(c *gin.Context) {
+	userID := c.GetString(bootstrap.CtxKeyUserID)
+	if userID == "" {
+		abortWithError(c, exception.NewUnauthorized("authentication required"))
+		return
+	}
+	user, err := h.svc.Get(c.Request.Context(), userID)
+	if err != nil {
+		abortWithError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, dto.AdminProfileResponse{
+		UserID:      user.ID,
+		DisplayName: user.FullName,
+		Phone:       user.Phone,
+		Role:        string(user.Role),
+	})
+}
+
+// UpdateAdminProfile godoc
+// @Summary   Update the authenticated admin's display name
+// @Description Phone and role are read-only and protected from updates.
+// @Tags      admin
+// @Accept    json
+// @Produce   json
+// @Security  BearerAuth
+// @Param     body body dto.UpdateAdminProfileRequest true "Display name update payload"
+// @Success   200 {object} dto.AdminProfileResponse
+// @Failure   400 {object} dto.ErrorResponse
+// @Failure   401 {object} dto.ErrorResponse
+// @Failure   403 {object} dto.ErrorResponse
+// @Router    /admin/profile [patch]
+func (h *profileHandler) UpdateAdminProfile(c *gin.Context) {
+	userID := c.GetString(bootstrap.CtxKeyUserID)
+	if userID == "" {
+		abortWithError(c, exception.NewUnauthorized("authentication required"))
+		return
+	}
+	var req dto.UpdateAdminProfileRequest
+	if err := bindJSON(c, &req); err != nil {
+		abortWithError(c, err)
+		return
+	}
+	user, err := h.svc.UpdateFullName(c.Request.Context(), userID, req.DisplayName)
+	if err != nil {
+		abortWithError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, dto.AdminProfileResponse{
+		UserID:      user.ID,
+		DisplayName: user.FullName,
+		Phone:       user.Phone,
+		Role:        string(user.Role),
+	})
+}
+
 func toProfileResponse(user *model.User) dto.ProfileResponse {
 	return dto.ProfileResponse{
 		UserID:       user.ID,
