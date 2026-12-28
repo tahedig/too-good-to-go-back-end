@@ -146,6 +146,7 @@ func (h *storeCommentHandler) ListReportsForAdmin(c *gin.Context) {
 
 // ReviewReport godoc
 // @Summary      Review or reject a reported comment (admin only)
+// @Description  Save a required note and close a pending report. With reviewed status, delete_comment=true also permanently removes the comment, likes, and vendor reply in the same transaction. The report snapshot remains visible to admins and the store owner.
 // @Tags         admin-moderation
 // @Accept       json
 // @Produce      json
@@ -165,7 +166,7 @@ func (h *storeCommentHandler) ReviewReport(c *gin.Context) {
 		abortWithError(c, err)
 		return
 	}
-	item, err := h.svc.ReviewReport(c.Request.Context(), c.Param("id"), c.GetString(bootstrap.CtxKeyUserID), req.Status, req.ReviewNote)
+	item, err := h.svc.ReviewReport(c.Request.Context(), c.Param("id"), c.GetString(bootstrap.CtxKeyUserID), req.Status, req.ReviewNote, req.DeleteComment)
 	if err != nil {
 		abortWithError(c, err)
 		return

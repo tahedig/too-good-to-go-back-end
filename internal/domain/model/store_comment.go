@@ -49,6 +49,8 @@ type StoreCommentReportItem struct {
 	ReviewNote               string
 	CreatedAt                time.Time
 	ReviewedAt               *time.Time
+	DeleteComment            bool
+	CommentDeleted           bool
 }
 
 type StoreCommentReportPage struct {

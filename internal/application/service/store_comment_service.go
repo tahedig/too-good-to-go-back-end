@@ -160,7 +160,7 @@ func (s *storeCommentService) ListReportsForAdmin(ctx context.Context, status st
 	return page, storeCommentError(err)
 }
 
-func (s *storeCommentService) ReviewReport(ctx context.Context, reportID, adminUserID, status, reviewNote string) (model.StoreCommentReportItem, error) {
+func (s *storeCommentService) ReviewReport(ctx context.Context, reportID, adminUserID, status, reviewNote string, deleteComment bool) (model.StoreCommentReportItem, error) {
 	if err := validateCommentID("report", reportID); err != nil {
 		return model.StoreCommentReportItem{}, err
 	}
@@ -168,11 +168,14 @@ func (s *storeCommentService) ReviewReport(ctx context.Context, reportID, adminU
 	if status != "reviewed" && status != "rejected" {
 		return model.StoreCommentReportItem{}, exception.NewBadRequest("status must be reviewed or rejected", nil)
 	}
+	if deleteComment && status != "reviewed" {
+		return model.StoreCommentReportItem{}, exception.NewBadRequest("delete_comment requires reviewed status", nil)
+	}
 	reviewNote = strings.TrimSpace(reviewNote)
 	if reviewNote == "" || utf8.RuneCountInString(reviewNote) > 2000 || strings.ContainsRune(reviewNote, 0) {
 		return model.StoreCommentReportItem{}, exception.NewBadRequest("review_note must contain 1 to 2000 characters and no NUL characters", nil)
 	}
-	item, err := s.repo.ReviewReport(ctx, reportID, adminUserID, status, reviewNote)
+	item, err := s.repo.ReviewReport(ctx, reportID, adminUserID, status, reviewNote, deleteComment)
 	return item, storeCommentError(err)
 }
 
