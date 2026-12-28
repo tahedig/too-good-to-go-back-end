@@ -5,17 +5,20 @@ import (
 	"errors"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/tahedig/too-good-to-go/backend/internal/domain/model"
 	"github.com/tahedig/too-good-to-go/backend/internal/domain/repository"
 )
 
 type accountPreferencesRepository struct {
-	pool *pgxpool.Pool
+	pool preferencesQuerier
 }
 
-func NewAccountPreferencesRepository(pool *pgxpool.Pool) repository.AccountPreferencesRepository {
+type preferencesQuerier interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}
+
+func NewAccountPreferencesRepository(pool preferencesQuerier) repository.AccountPreferencesRepository {
 	return &accountPreferencesRepository{pool: pool}
 }
 

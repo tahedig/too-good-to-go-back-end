@@ -358,6 +358,44 @@ Lists use `page` (1-1,000,000, default 1) and `limit` (1-100, default 20).
 
 ## Docker
 
+### Order notifications
+
+Migration `000029` enables a durable in-app notification inbox. The API process
+runs a worker every 15 seconds. A database trigger queues a vendor notification
+when an order becomes paid, in the same transaction as confirmation. Replayed
+requests and paid-to-ready transitions keep a single notification per recipient,
+order, and kind. Existing paid orders are not backfilled as new orders.
+
+The worker queues pickup reminders for the customer and store owner during the
+30 minutes before the earliest pickup window of a paid or ready order. Completed,
+cancelled and expired orders are skipped. Jobs survive restarts and inbox inserts
+are atomic with job completion. Multiple API instances share the same durable queue.
+
+Delivery uses `NotificationService`, which checks the saved account preferences
+before inserting the message into the inbox. A disabled preference consumes that
+event without delivering it. Turning a preference back on applies to future
+events. Preferences do not remove notifications already delivered.
+
+`GET /account/notifications?page=1&limit=20` requires the account's bearer token
+and returns `{items, page, has_more}`. Items contain `id`, `kind`, `title`, `body`,
+`order_id`, and `created_at`. Results are scoped to the signed-in account.
+The frontend's `/api` proxy exposes this as `/api/account/notifications`.
+This channel stores real inbox entries. A visual inbox, browser push and SMS
+delivery require their respective frontend or provider integrations.
+
+To check locally, rebuild with `docker compose up -d --build`, sign in as the
+store owner, enable new-order notifications, and confirm a new customer order.
+Wait up to 15 seconds, then call the inbox endpoint with the vendor's token.
+Disable the preference and confirm a different order to verify no new message
+is delivered. Use fresh orders for each check. For a local sandbox that has no
+payment confirmation endpoint, confirm only your disposable test reservation
+in PostgreSQL by updating its status from `pending_payment` to `paid`.
+
+To check reminders, use a paid or ready test order whose pickup starts within
+30 minutes. Check both recipient inboxes after the next worker cycle. A future
+test order can be rescheduled through the existing offer editor. Updating
+preferences after a reminder was processed does not replay that reminder.
+
 Start PostgreSQL/PostGIS, Redis, migrations, seed profile, and the API:
 
 ```bash

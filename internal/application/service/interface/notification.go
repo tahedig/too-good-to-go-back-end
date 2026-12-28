@@ -1,6 +1,13 @@
 package serviceinterface
 
-import "context"
+import (
+	"context"
+	"github.com/tahedig/too-good-to-go/backend/internal/application/dto"
+)
+
+type NotificationInbox interface {
+	ListNotifications(context.Context, string, int, int64) ([]dto.AccountNotificationResponse, error)
+}
 
 // NotificationMessage represents a notification ready for delivery.
 type NotificationMessage struct {
