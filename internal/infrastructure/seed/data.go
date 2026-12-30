@@ -212,7 +212,7 @@ var defaultStores = []seedStore{
 		Lat:                35.7820,
 		Lng:                51.3750,
 		Status:             enum.StoreStatusPending,
-		AcceptsOrders:      true,
+		AcceptsOrders:      false,
 		RatingAvg:          0,
 		RatingCount:        0,
 		MealsSaved:         0,
