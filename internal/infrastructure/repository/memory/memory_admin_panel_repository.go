@@ -359,17 +359,26 @@ func (r *AdminPanelRepository) SetCommission(_ context.Context, defaultRate *flo
 	return &out, nil
 }
 
-func (r *AdminPanelRepository) ListTickets(_ context.Context, status, search string, page, limit int) ([]model.AdminTicket, int, error) {
+func (r *AdminPanelRepository) ListTickets(_ context.Context, status, search string, page, limit int) ([]model.AdminTicket, int, model.AdminTicketSummary, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
+	var summary model.AdminTicketSummary
 	items := make([]model.AdminTicket, 0, len(r.tickets))
 	for _, v := range r.tickets {
+		switch v.Status {
+		case "open":
+			summary.Open++
+		case "in_progress":
+			summary.InProgress++
+		case "resolved":
+			summary.Resolved++
+		}
 		if (status == "" || v.Status == status) && (search == "" || strings.Contains(strings.ToLower(v.Subject+" "+v.Body+" "+v.UserName), strings.ToLower(strings.ReplaceAll(search, `\\`, ``)))) {
 			items = append(items, v)
 		}
 	}
 	sort.Slice(items, func(i, j int) bool { return items[i].CreatedAt.After(items[j].CreatedAt) })
-	return paginateAdminPanel(items, page, limit), len(items), nil
+	return paginateAdminPanel(items, page, limit), len(items), summary, nil
 }
 
 func (r *AdminPanelRepository) GetTicket(_ context.Context, id string) (*model.AdminTicket, error) {

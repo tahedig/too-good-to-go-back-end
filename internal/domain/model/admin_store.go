@@ -68,8 +68,10 @@ type AdminOffer struct {
 	QuantityAvailable int
 	Status            string
 	IsActive          bool
+	Address           string
 	PickupStart       time.Time
 	PickupEnd         time.Time
+	CancelDeadline    *time.Time
 	CreatedAt         time.Time
 }
 

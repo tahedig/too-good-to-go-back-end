@@ -92,6 +92,8 @@ type AdminFinanceOverview struct {
 	CompletedOrders        int64               `json:"completed_orders"`
 	ActiveSubscriptions    int64               `json:"active_subscriptions"`
 	Period                 string              `json:"period"`
+	PeriodStart            time.Time           `json:"period_start"`
+	PeriodEnd              time.Time           `json:"period_end"`
 	DailyRevenue           []AdminFinanceDaily `json:"daily_revenue"`
 }
 
@@ -110,6 +112,12 @@ type AdminCategoryRate struct {
 	Name       string    `json:"category_name"`
 	Rate       float64   `json:"percent"`
 	UpdatedAt  time.Time `json:"updated_at"`
+}
+
+type AdminTicketSummary struct {
+	Open       int `json:"open"`
+	InProgress int `json:"in_progress"`
+	Resolved   int `json:"resolved"`
 }
 
 type AdminTicket struct {
@@ -165,6 +173,8 @@ type AdminFinanceDaily struct {
 
 type AdminFinanceReport struct {
 	Period             string              `json:"period"`
+	PeriodStart        time.Time           `json:"period_start"`
+	PeriodEnd          time.Time           `json:"period_end"`
 	GrossSales         int64               `json:"gross_sales"`
 	PlatformCommission int64               `json:"platform_commission"`
 	Refunds            int64               `json:"refunds"`

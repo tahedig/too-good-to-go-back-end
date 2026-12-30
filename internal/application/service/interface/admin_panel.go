@@ -14,6 +14,14 @@ type AdminPage[T any] struct {
 	Limit int `json:"limit"`
 }
 
+type AdminTicketPage struct {
+	Items   []model.AdminTicket      `json:"items"`
+	Total   int                      `json:"total"`
+	Page    int                      `json:"page"`
+	Limit   int                      `json:"limit"`
+	Summary model.AdminTicketSummary `json:"summary"`
+}
+
 type AdminPanelService interface {
 	ListPlans(context.Context, int, int) (*AdminPage[model.AdminPlan], error)
 	SavePlan(context.Context, model.AdminPlan, model.AdminAudit) (*model.AdminPlan, error)
@@ -27,7 +35,7 @@ type AdminPanelService interface {
 	ReviewSettlement(context.Context, string, string, string, string, model.AdminAudit) (*model.AdminSettlement, error)
 	GetCommission(context.Context) (*model.AdminCommission, error)
 	SetCommission(context.Context, *float64, []model.AdminCommissionOverride, model.AdminAudit) (*model.AdminCommission, error)
-	ListTickets(context.Context, string, string, int, int) (*AdminPage[model.AdminTicket], error)
+	ListTickets(context.Context, string, string, int, int) (*AdminTicketPage, error)
 	GetTicket(context.Context, string) (*model.AdminTicket, error)
 	UpdateTicket(context.Context, string, string, string, model.AdminAudit) (*model.AdminTicket, error)
 	ListSettings(context.Context) (*model.AdminSettings, error)

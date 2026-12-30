@@ -2,6 +2,7 @@ package handler
 
 import (
 	"net/http"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
@@ -177,6 +178,11 @@ func (h *adminStoreHandler) UpdateOfferStatus(c *gin.Context) {
 }
 
 func toAdminOfferResponse(o *model.AdminOffer) dto.AdminOfferResponse {
+	pickupDate := ""
+	if !o.PickupStart.IsZero() {
+		loc := time.FixedZone("Asia/Tehran", 3*3600+30*60)
+		pickupDate = o.PickupStart.In(loc).Format("2006-01-02")
+	}
 	return dto.AdminOfferResponse{
 		ID:                o.ID,
 		StoreID:           o.StoreID,
@@ -193,8 +199,11 @@ func toAdminOfferResponse(o *model.AdminOffer) dto.AdminOfferResponse {
 		QuantityAvailable: o.QuantityAvailable,
 		Status:            o.Status,
 		IsActive:          o.IsActive,
+		Address:           o.Address,
 		PickupStart:       o.PickupStart,
 		PickupEnd:         o.PickupEnd,
+		PickupDate:        pickupDate,
+		CancelDeadline:    o.CancelDeadline,
 		CreatedAt:         o.CreatedAt,
 	}
 }

@@ -72,7 +72,8 @@ WHERE o.deleted_at IS NULL AND s.deleted_at IS NULL
 SELECT o.public_id::text, s.public_id::text, s.name, COALESCE(u.full_name, ''),
        COALESCE(oc.name_fa, sc.name_fa, ''), o.title, o.description, o.offer_type::text,
        o.image_url, o.original_price, o.discount_price, o.quantity_total, o.quantity_available,
-       o.status::text, (o.status = 'active'), o.pickup_start, o.pickup_end, o.created_at
+       o.status::text, (o.status = 'active'), COALESCE(s.address_line, ''),
+       o.pickup_start, o.pickup_end, o.cancellation_deadline, o.created_at
 `+where+`
 ORDER BY o.created_at DESC, o.id DESC
 LIMIT $4 OFFSET $5`, q.Status, q.Search, q.CategoryID, q.Limit, offset)
@@ -86,7 +87,8 @@ LIMIT $4 OFFSET $5`, q.Status, q.Search, q.CategoryID, q.Limit, offset)
 			&item.ID, &item.StoreID, &item.StoreName, &item.OwnerName, &item.Category,
 			&item.Title, &item.Description, &item.OfferType, &item.ImageURL,
 			&item.OriginalPrice, &item.DiscountPrice, &item.QuantityTotal, &item.QuantityAvailable,
-			&item.Status, &item.IsActive, &item.PickupStart, &item.PickupEnd, &item.CreatedAt,
+			&item.Status, &item.IsActive, &item.Address, &item.PickupStart, &item.PickupEnd,
+			&item.CancelDeadline, &item.CreatedAt,
 		); err != nil {
 			return nil, err
 		}

@@ -335,6 +335,8 @@ FROM payout_requests WHERE status IN ('pending','approved')`).Scan(&item.Pending
 		return nil, err
 	}
 	item.Period = report.Period
+	item.PeriodStart = report.PeriodStart
+	item.PeriodEnd = report.PeriodEnd
 	item.DailyRevenue = report.DailyRevenue
 	return &item, nil
 }
@@ -348,6 +350,12 @@ func (r *adminPanelRepository) GetFinanceReport(ctx context.Context, period stri
 		days = 90
 	}
 	report := &model.AdminFinanceReport{Period: period, DailyRevenue: []model.AdminFinanceDaily{}}
+	if err := r.pool.QueryRow(ctx, `
+SELECT ((now() AT TIME ZONE 'Asia/Tehran')::date - ($1::int - 1))::timestamp AT TIME ZONE 'Asia/Tehran',
+       (((now() AT TIME ZONE 'Asia/Tehran')::date + 1)::timestamp AT TIME ZONE 'Asia/Tehran') - interval '1 second'`,
+		days).Scan(&report.PeriodStart, &report.PeriodEnd); err != nil {
+		return nil, err
+	}
 	err := r.pool.QueryRow(ctx, `
 SELECT COALESCE(sum(total_amount),0), COALESCE(sum(commission_amount),0)
 FROM orders
@@ -624,14 +632,22 @@ VALUES($1,$2,$3) ON CONFLICT(category_id) DO UPDATE SET commission_rate=EXCLUDED
 	return r.GetCommission(ctx)
 }
 
-func (r *adminPanelRepository) ListTickets(ctx context.Context, status, search string, page, limit int) ([]model.AdminTicket, int, error) {
+func (r *adminPanelRepository) ListTickets(ctx context.Context, status, search string, page, limit int) ([]model.AdminTicket, int, model.AdminTicketSummary, error) {
+	var summary model.AdminTicketSummary
+	if err := r.pool.QueryRow(ctx, `
+SELECT COUNT(*) FILTER (WHERE status = 'open')::int,
+       COUNT(*) FILTER (WHERE status = 'in_progress')::int,
+       COUNT(*) FILTER (WHERE status = 'resolved')::int
+FROM support_tickets`).Scan(&summary.Open, &summary.InProgress, &summary.Resolved); err != nil {
+		return nil, 0, summary, err
+	}
 	var total int
 	if err := r.pool.QueryRow(ctx, `
 SELECT count(*) FROM support_tickets t JOIN users u ON u.id=t.user_id
 WHERE ($1='' OR t.status::text=$1)
 AND ($2='' OR t.subject ILIKE '%'||$2||'%' ESCAPE E'\\' OR t.body ILIKE '%'||$2||'%' ESCAPE E'\\'
  OR COALESCE(u.full_name,'') ILIKE '%'||$2||'%' ESCAPE E'\\' OR COALESCE(u.phone,'') ILIKE '%'||$2||'%' ESCAPE E'\\')`, status, search).Scan(&total); err != nil {
-		return nil, 0, err
+		return nil, 0, summary, err
 	}
 	rows, err := r.pool.Query(ctx, `
 SELECT t.public_id::text, COALESCE(u.full_name,''), t.subject,t.body,t.status::text,t.created_at,t.updated_at
@@ -641,18 +657,18 @@ AND ($2='' OR t.subject ILIKE '%'||$2||'%' ESCAPE E'\\' OR t.body ILIKE '%'||$2|
  OR COALESCE(u.full_name,'') ILIKE '%'||$2||'%' ESCAPE E'\\' OR COALESCE(u.phone,'') ILIKE '%'||$2||'%' ESCAPE E'\\')
 ORDER BY t.created_at DESC,t.id DESC LIMIT $3 OFFSET $4`, status, search, limit, (page-1)*limit)
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, summary, err
 	}
 	defer rows.Close()
 	items := make([]model.AdminTicket, 0)
 	for rows.Next() {
 		var item model.AdminTicket
 		if err := rows.Scan(&item.ID, &item.UserName, &item.Subject, &item.Body, &item.Status, &item.CreatedAt, &item.UpdatedAt); err != nil {
-			return nil, 0, err
+			return nil, 0, summary, err
 		}
 		items = append(items, item)
 	}
-	return items, total, rows.Err()
+	return items, total, summary, rows.Err()
 }
 
 func (r *adminPanelRepository) GetTicket(ctx context.Context, id string) (*model.AdminTicket, error) {

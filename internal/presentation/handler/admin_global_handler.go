@@ -102,11 +102,12 @@ func (h *adminGlobalHandler) ListOrders(c *gin.Context) {
 
 // ListCustomers lists platform customers for the administrator panel.
 // @Summary Customers list (admin)
+// @Description status accepts active, suspended, or inactive (alias for suspended). Summary returns {total, active, suspended}.
 // @Tags admin
 // @Produce json
 // @Security BearerAuth
 // @Param search query string false "Search customer name or phone"
-// @Param status query string false "Customer status"
+// @Param status query string false "Customer status" Enums(active,suspended,inactive)
 // @Param page query int false "1-based page"
 // @Param limit query int false "Items per page (1-100)"
 // @Success 200 {object} dto.AdminCustomerListResponse
@@ -139,6 +140,7 @@ func (h *adminGlobalHandler) ListCustomers(c *gin.Context) {
 
 // GetOrder returns full platform order details for an administrator.
 // @Summary Global order detail (admin)
+// @Description payment_status values: initiated, succeeded, failed (or null if no payment exists). delivery_status values: pending, ready_for_pickup, delivered, not_delivered. cancel_deadline is ISO 8601 with timezone or null.
 // @Tags admin
 // @Produce json
 // @Security BearerAuth

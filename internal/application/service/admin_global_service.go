@@ -57,6 +57,9 @@ func (s *adminGlobalService) ListOrders(ctx context.Context, in serviceinterface
 }
 
 func (s *adminGlobalService) ListCustomers(ctx context.Context, in serviceinterface.AdminGlobalListInput) (*repository.AdminCustomerPage, error) {
+	if strings.TrimSpace(in.Status) == "inactive" {
+		in.Status = "suspended"
+	}
 	q, err := normalizeAdminGlobalQuery(in, map[string]bool{"active": true, "suspended": true})
 	if err != nil {
 		return nil, err
