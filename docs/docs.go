@@ -177,6 +177,12 @@ const docTemplate = `{
                         "description": "Filter by report status (pending, reviewed, rejected)",
                         "name": "status",
                         "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Filter by store public UUID",
+                        "name": "store_id",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -6864,6 +6870,10 @@ const docTemplate = `{
                     "type": "integer",
                     "example": 5
                 },
+                "reserved_count": {
+                    "type": "integer",
+                    "example": 2
+                },
                 "status": {
                     "type": "string",
                     "example": "active"
@@ -6912,6 +6922,9 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "customer_id": {
+                    "type": "string"
+                },
+                "customer_name": {
                     "type": "string"
                 },
                 "delivery_status": {

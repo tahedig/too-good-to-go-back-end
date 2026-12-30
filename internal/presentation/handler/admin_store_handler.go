@@ -197,6 +197,7 @@ func toAdminOfferResponse(o *model.AdminOffer) dto.AdminOfferResponse {
 		DiscountPrice:     o.DiscountPrice,
 		QuantityTotal:     o.QuantityTotal,
 		QuantityAvailable: o.QuantityAvailable,
+		ReservedCount:     o.ReservedCount,
 		Status:            o.Status,
 		IsActive:          o.IsActive,
 		Address:           o.Address,

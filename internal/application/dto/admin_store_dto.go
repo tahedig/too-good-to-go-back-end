@@ -62,6 +62,7 @@ type AdminOfferResponse struct {
 	DiscountPrice     int64      `json:"discount_price" example:"40000"`
 	QuantityTotal     int        `json:"quantity_total" example:"5"`
 	QuantityAvailable int        `json:"quantity_available" example:"3"`
+	ReservedCount     int        `json:"reserved_count" example:"2"`
 	Status            string     `json:"status" example:"active"`
 	IsActive          bool       `json:"is_active" example:"true"`
 	Address           string     `json:"address" example:"خیابان ولیعصر، پلاک ۱۲"`

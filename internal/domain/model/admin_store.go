@@ -66,6 +66,7 @@ type AdminOffer struct {
 	DiscountPrice     int64
 	QuantityTotal     int
 	QuantityAvailable int
+	ReservedCount     int
 	Status            string
 	IsActive          bool
 	Address           string

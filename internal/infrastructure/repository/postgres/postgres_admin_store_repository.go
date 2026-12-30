@@ -172,6 +172,9 @@ const selectAdminOfferBase = `
 SELECT o.public_id::text, s.public_id::text, s.name, coalesce(u.full_name, ''),
        coalesce(oc.name_fa, sc.name_fa, ''), o.title, o.description, o.offer_type::text,
        o.image_url, o.original_price, o.discount_price, o.quantity_total, o.quantity_available,
+       (SELECT COALESCE(SUM(oi.quantity), 0)::int
+        FROM order_items oi JOIN orders oo ON oo.id = oi.order_id
+        WHERE oi.offer_id = o.id AND oo.status IN ('pending_payment', 'paid', 'ready')),
        o.status::text, (o.status = 'active'), coalesce(s.address_line, ''),
        o.pickup_start, o.pickup_end, o.cancellation_deadline, o.created_at
 FROM offers o
@@ -204,6 +207,7 @@ func (r *adminStoreRepository) ListStoreOffers(ctx context.Context, storeID stri
 			&o.ID, &o.StoreID, &o.StoreName, &o.OwnerName, &o.Category,
 			&o.Title, &o.Description, &o.OfferType, &o.ImageURL,
 			&o.OriginalPrice, &o.DiscountPrice, &o.QuantityTotal, &o.QuantityAvailable,
+			&o.ReservedCount,
 			&o.Status, &o.IsActive, &o.Address, &o.PickupStart, &o.PickupEnd, &o.CancelDeadline, &o.CreatedAt,
 		); err != nil {
 			return nil, err
@@ -222,6 +226,7 @@ func (r *adminStoreRepository) GetOffer(ctx context.Context, offerID string) (*m
 		&o.ID, &o.StoreID, &o.StoreName, &o.OwnerName, &o.Category,
 		&o.Title, &o.Description, &o.OfferType, &o.ImageURL,
 		&o.OriginalPrice, &o.DiscountPrice, &o.QuantityTotal, &o.QuantityAvailable,
+		&o.ReservedCount,
 		&o.Status, &o.IsActive, &o.Address, &o.PickupStart, &o.PickupEnd, &o.CancelDeadline, &o.CreatedAt,
 	)
 	if err != nil {

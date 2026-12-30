@@ -13,13 +13,14 @@ import (
 
 type fakeStoreCommentModerationRepo struct {
 	repository.StoreCommentRepository
-	lastDelete bool
-	lastStatus string
-	lastNote   string
-	reviewItem model.StoreCommentReportItem
-	reviewErr  error
-	reportPage model.StoreCommentReportPage
-	reportErr  error
+	lastDelete  bool
+	lastStoreID string
+	lastStatus  string
+	lastNote    string
+	reviewItem  model.StoreCommentReportItem
+	reviewErr   error
+	reportPage  model.StoreCommentReportPage
+	reportErr   error
 }
 
 func (f *fakeStoreCommentModerationRepo) ListReportsForOwner(_ context.Context, _, _, status string, _ int, _ int64) (model.StoreCommentReportPage, error) {
@@ -27,7 +28,8 @@ func (f *fakeStoreCommentModerationRepo) ListReportsForOwner(_ context.Context, 
 	return f.reportPage, f.reportErr
 }
 
-func (f *fakeStoreCommentModerationRepo) ListReportsForAdmin(_ context.Context, status string, _ int, _ int64) (model.StoreCommentReportPage, error) {
+func (f *fakeStoreCommentModerationRepo) ListReportsForAdmin(_ context.Context, storeID, status string, _ int, _ int64) (model.StoreCommentReportPage, error) {
+	f.lastStoreID = storeID
 	f.lastStatus = status
 	return f.reportPage, f.reportErr
 }
@@ -48,15 +50,23 @@ func TestStoreCommentModerationService(t *testing.T) {
 		svc := NewStoreCommentService(repo)
 
 		for _, status := range []string{"", "pending", "reviewed", "rejected", " PENDING "} {
-			if _, err := svc.ListReportsForAdmin(context.Background(), status, 20, 0); err != nil {
+			if _, err := svc.ListReportsForAdmin(context.Background(), storeID, status, 20, 0); err != nil {
 				t.Fatalf("admin status %q failed: %v", status, err)
+			}
+			if repo.lastStoreID != storeID {
+				t.Fatalf("expected storeID %q, got %q", storeID, repo.lastStoreID)
 			}
 			if _, err := svc.ListReportsForOwner(context.Background(), storeID, "vendor-1", status, 20, 0); err != nil {
 				t.Fatalf("owner status %q failed: %v", status, err)
 			}
 		}
 
-		_, err := svc.ListReportsForAdmin(context.Background(), "invalid", 20, 0)
+		_, err := svc.ListReportsForAdmin(context.Background(), "not-a-uuid", "pending", 20, 0)
+		if appErr, ok := err.(exception.AppError); !ok || appErr.StatusCode() != http.StatusBadRequest {
+			t.Fatalf("expected 400 for invalid store_id, got %v", err)
+		}
+
+		_, err = svc.ListReportsForAdmin(context.Background(), "", "invalid", 20, 0)
 		if appErr, ok := err.(exception.AppError); !ok || appErr.StatusCode() != http.StatusBadRequest {
 			t.Fatalf("expected 400 for invalid status, got %v", err)
 		}

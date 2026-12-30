@@ -493,6 +493,9 @@ definitions:
       quantity_total:
         example: 5
         type: integer
+      reserved_count:
+        example: 2
+        type: integer
       status:
         example: active
         type: string
@@ -526,6 +529,8 @@ definitions:
       created_at:
         type: string
       customer_id:
+        type: string
+      customer_name:
         type: string
       delivery_status:
         type: string
@@ -3090,6 +3095,10 @@ paths:
       - description: Filter by report status (pending, reviewed, rejected)
         in: query
         name: status
+        type: string
+      - description: Filter by store public UUID
+        in: query
+        name: store_id
         type: string
       produces:
       - application/json

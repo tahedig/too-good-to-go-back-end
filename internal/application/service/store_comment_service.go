@@ -151,12 +151,18 @@ func (s *storeCommentService) ListReportsForOwner(ctx context.Context, storeID, 
 	return page, storeCommentError(err)
 }
 
-func (s *storeCommentService) ListReportsForAdmin(ctx context.Context, status string, limit int, offset int64) (model.StoreCommentReportPage, error) {
+func (s *storeCommentService) ListReportsForAdmin(ctx context.Context, storeID, status string, limit int, offset int64) (model.StoreCommentReportPage, error) {
+	storeID = strings.TrimSpace(storeID)
+	if storeID != "" {
+		if err := validateCommentID("store", storeID); err != nil {
+			return model.StoreCommentReportPage{}, err
+		}
+	}
 	status, err := validateReportFilterStatus(status)
 	if err != nil {
 		return model.StoreCommentReportPage{}, err
 	}
-	page, err := s.repo.ListReportsForAdmin(ctx, status, limit, offset)
+	page, err := s.repo.ListReportsForAdmin(ctx, storeID, status, limit, offset)
 	return page, storeCommentError(err)
 }
 

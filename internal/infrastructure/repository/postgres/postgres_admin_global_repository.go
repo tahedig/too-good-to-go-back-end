@@ -72,6 +72,9 @@ WHERE o.deleted_at IS NULL AND s.deleted_at IS NULL
 SELECT o.public_id::text, s.public_id::text, s.name, COALESCE(u.full_name, ''),
        COALESCE(oc.name_fa, sc.name_fa, ''), o.title, o.description, o.offer_type::text,
        o.image_url, o.original_price, o.discount_price, o.quantity_total, o.quantity_available,
+       (SELECT COALESCE(SUM(oi.quantity), 0)::int
+        FROM order_items oi JOIN orders oo ON oo.id = oi.order_id
+        WHERE oi.offer_id = o.id AND oo.status IN ('pending_payment', 'paid', 'ready')),
        o.status::text, (o.status = 'active'), COALESCE(s.address_line, ''),
        o.pickup_start, o.pickup_end, o.cancellation_deadline, o.created_at
 `+where+`
@@ -87,6 +90,7 @@ LIMIT $4 OFFSET $5`, q.Status, q.Search, q.CategoryID, q.Limit, offset)
 			&item.ID, &item.StoreID, &item.StoreName, &item.OwnerName, &item.Category,
 			&item.Title, &item.Description, &item.OfferType, &item.ImageURL,
 			&item.OriginalPrice, &item.DiscountPrice, &item.QuantityTotal, &item.QuantityAvailable,
+			&item.ReservedCount,
 			&item.Status, &item.IsActive, &item.Address, &item.PickupStart, &item.PickupEnd,
 			&item.CancelDeadline, &item.CreatedAt,
 		); err != nil {
