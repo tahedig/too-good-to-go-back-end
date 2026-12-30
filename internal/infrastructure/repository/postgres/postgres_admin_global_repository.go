@@ -276,7 +276,7 @@ SELECT o.public_id::text, o.status::text,
        COALESCE(owner.full_name, ''),
        (SELECT first_oi.unit_price FROM order_items first_oi WHERE first_oi.order_id=o.id ORDER BY first_oi.id LIMIT 1),
        (SELECT COALESCE(SUM(first_oi.unit_original_price*first_oi.quantity),0) FROM order_items first_oi WHERE first_oi.order_id=o.id),
-       o.total_amount, p.status::text, u.public_id::text, o.created_at,
+       o.total_amount, p.status::text, u.public_id::text, COALESCE(u.full_name, ''), o.created_at,
        (SELECT MIN(off.cancellation_deadline) FROM order_items oi2 JOIN offers off ON off.id=oi2.offer_id
         WHERE oi2.order_id=o.id)
 FROM orders o
@@ -291,7 +291,7 @@ WHERE o.public_id = $1::uuid`, id).Scan(
 		&item.ID, &item.Status, &item.OfferID, &item.OfferTitle,
 		&item.Quantity, &item.StoreID, &item.StoreName, &item.VendorID,
 		&item.VendorName, &item.VendorOwnerName, &item.UnitPrice, &item.OriginalTotal,
-		&item.FinalTotal, &item.PaymentStatus, &item.CustomerID, &item.CreatedAt,
+		&item.FinalTotal, &item.PaymentStatus, &item.CustomerID, &item.CustomerName, &item.CreatedAt,
 		&item.CancelDeadline,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -341,7 +341,7 @@ SELECT u.public_id::text, COALESCE(u.full_name, ''), COALESCE(u.phone, ''), u.av
        COUNT(o.id)::int,
        COUNT(o.id) FILTER (WHERE o.status = 'completed')::int,
        COUNT(o.id) FILTER (WHERE o.status IN ('cancelled', 'expired'))::int,
-       COALESCE(SUM(o.total_amount) FILTER (WHERE o.status NOT IN ('cancelled', 'expired')), 0)::bigint
+       COALESCE(SUM(o.total_amount) FILTER (WHERE o.status IN ('paid', 'ready', 'completed', 'no_show')), 0)::bigint
 FROM users u
 JOIN user_roles ur ON ur.user_id = u.id
 JOIN roles role ON role.id = ur.role_id AND role.code = 'customer'

@@ -168,7 +168,7 @@ func (h *adminGlobalHandler) GetOrder(c *gin.Context) {
 		Items: items, UnitPrice: item.UnitPrice,
 		OriginalTotal: item.OriginalTotal, FinalTotal: item.FinalTotal,
 		PaymentStatus: item.PaymentStatus, DeliveryStatus: item.DeliveryStatus,
-		CancelDeadline: item.CancelDeadline, CustomerID: item.CustomerID, CreatedAt: item.CreatedAt,
+		CancelDeadline: item.CancelDeadline, CustomerID: item.CustomerID, CustomerName: item.CustomerName, CreatedAt: item.CreatedAt,
 	})
 }
 
