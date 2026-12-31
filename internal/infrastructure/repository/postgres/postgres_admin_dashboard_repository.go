@@ -61,7 +61,7 @@ SELECT
     COUNT(*) FILTER (WHERE status = 'cancelled')::int,
     COUNT(*) FILTER (WHERE status = 'expired')::int,
     COUNT(*) FILTER (WHERE status = 'no_show')::int,
-    COALESCE(SUM(commission_amount) FILTER (WHERE status IN ('paid', 'ready', 'completed')), 0)::bigint
+    COALESCE(SUM(commission_amount) FILTER (WHERE status IN ('paid', 'ready', 'completed', 'no_show')), 0)::bigint
 FROM orders`
 
 const adminRecentActivitySQL = `

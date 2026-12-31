@@ -120,6 +120,7 @@ func (h *storeCommentHandler) ListReportsForOwner(c *gin.Context) {
 // @Param        page query int false "Page number (default 1)"
 // @Param        limit query int false "Page size, 1-50 (default 20)"
 // @Param        status query string false "Filter by report status (pending, reviewed, rejected)"
+// @Param        store_id query string false "Filter by store public UUID"
 // @Success      200 {object} dto.StoreCommentReportListResponse
 // @Failure      400 {object} dto.ErrorResponse
 // @Failure      401 {object} dto.ErrorResponse
@@ -127,16 +128,17 @@ func (h *storeCommentHandler) ListReportsForOwner(c *gin.Context) {
 // @Router       /admin/comment-reports [get]
 func (h *storeCommentHandler) ListReportsForAdmin(c *gin.Context) {
 	var query struct {
-		Page   int32  `form:"page,default=1" binding:"min=1"`
-		Limit  int    `form:"limit,default=20" binding:"min=1,max=50"`
-		Status string `form:"status"`
+		Page    int32  `form:"page,default=1" binding:"min=1"`
+		Limit   int    `form:"limit,default=20" binding:"min=1,max=50"`
+		Status  string `form:"status"`
+		StoreID string `form:"store_id"`
 	}
 	if err := c.ShouldBindQuery(&query); err != nil {
 		abortWithError(c, exception.NewBadRequest("page must be positive and limit must be between 1 and 50", nil))
 		return
 	}
 	offset := (int64(query.Page) - 1) * int64(query.Limit)
-	page, err := h.svc.ListReportsForAdmin(c.Request.Context(), query.Status, query.Limit, offset)
+	page, err := h.svc.ListReportsForAdmin(c.Request.Context(), query.StoreID, query.Status, query.Limit, offset)
 	if err != nil {
 		abortWithError(c, err)
 		return

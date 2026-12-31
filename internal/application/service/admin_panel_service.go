@@ -347,7 +347,7 @@ func (s *adminPanelService) SetCommission(ctx context.Context, defaultRate *floa
 	return row, panelRepoError(err)
 }
 
-func (s *adminPanelService) ListTickets(ctx context.Context, status, search string, page, limit int) (*serviceinterface.AdminPage[model.AdminTicket], error) {
+func (s *adminPanelService) ListTickets(ctx context.Context, status, search string, page, limit int) (*serviceinterface.AdminTicketPage, error) {
 	page, limit, err := parsePanelPage(page, limit)
 	if err != nil {
 		return nil, err
@@ -364,11 +364,17 @@ func (s *adminPanelService) ListTickets(ctx context.Context, status, search stri
 		return nil, exception.NewBadRequest("عبارت جستجوی نامعتبر است", searchFields)
 	}
 	search = EscapeAdminSearch(search)
-	items, total, err := s.repo.ListTickets(ctx, status, search, page, limit)
+	items, total, summary, err := s.repo.ListTickets(ctx, status, search, page, limit)
 	if err != nil {
 		return nil, exception.NewInternalServer(err)
 	}
-	return adminPanelPage(items, total, page, limit), nil
+	return &serviceinterface.AdminTicketPage{
+		Items:   items,
+		Total:   total,
+		Page:    page,
+		Limit:   limit,
+		Summary: summary,
+	}, nil
 }
 
 func (s *adminPanelService) GetTicket(ctx context.Context, id string) (*model.AdminTicket, error) {

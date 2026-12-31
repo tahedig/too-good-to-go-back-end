@@ -335,6 +335,8 @@ FROM payout_requests WHERE status IN ('pending','approved')`).Scan(&item.Pending
 		return nil, err
 	}
 	item.Period = report.Period
+	item.PeriodStart = report.PeriodStart
+	item.PeriodEnd = report.PeriodEnd
 	item.DailyRevenue = report.DailyRevenue
 	return &item, nil
 }
@@ -348,6 +350,12 @@ func (r *adminPanelRepository) GetFinanceReport(ctx context.Context, period stri
 		days = 90
 	}
 	report := &model.AdminFinanceReport{Period: period, DailyRevenue: []model.AdminFinanceDaily{}}
+	if err := r.pool.QueryRow(ctx, `
+SELECT ((now() AT TIME ZONE 'Asia/Tehran')::date - ($1::int - 1))::timestamp AT TIME ZONE 'Asia/Tehran',
+       ((now() AT TIME ZONE 'Asia/Tehran')::date + 1)::timestamp AT TIME ZONE 'Asia/Tehran'`,
+		days).Scan(&report.PeriodStart, &report.PeriodEnd); err != nil {
+		return nil, err
+	}
 	err := r.pool.QueryRow(ctx, `
 SELECT COALESCE(sum(total_amount),0), COALESCE(sum(commission_amount),0)
 FROM orders
@@ -367,7 +375,7 @@ AND r.created_at < ((now() AT TIME ZONE 'Asia/Tehran')::date + 1)::timestamp AT 
 	}
 	if err := r.pool.QueryRow(ctx, `
 SELECT COALESCE(sum(amount) FILTER (WHERE status='paid'),0),
-       COALESCE(sum(amount) FILTER (WHERE status='pending'),0)
+       COALESCE(sum(amount) FILTER (WHERE status IN ('pending','approved')),0)
 FROM payout_requests
 WHERE created_at >= (((now() AT TIME ZONE 'Asia/Tehran')::date - ($1::int - 1))::timestamp AT TIME ZONE 'Asia/Tehran')
 AND created_at < ((now() AT TIME ZONE 'Asia/Tehran')::date + 1)::timestamp AT TIME ZONE 'Asia/Tehran'`, days).Scan(&report.PayoutsPaid, &report.PayoutsPending); err != nil {
@@ -405,27 +413,34 @@ GROUP BY d.day ORDER BY d.day`, days)
 func (r *adminPanelRepository) ListTransactions(ctx context.Context, search string, page, limit int) ([]model.AdminTransaction, int, error) {
 	const unionSQL = `
 WITH transactions AS (
- SELECT p.id::text AS id, 'payment'::text AS type, p.amount,
+ SELECT 'payment:' || p.id::text AS id, 'payment'::text AS type, p.amount,
         COALESCE(p.provider_ref, p.authority, p.id::text) AS reference,
         p.status::text AS status, COALESCE(u.full_name,'') AS customer_name,
-        s.name AS store_name, COALESCE(p.paid_at,p.created_at) AS created_at
+        s.name AS store_name, COALESCE(p.paid_at,p.created_at) AS created_at,
+        o.items_total::bigint AS items_total, o.service_fee::bigint AS service_fee,
+        o.total_amount::bigint AS total_amount,
+        CASE WHEN p.status = 'succeeded' THEN o.commission_amount::bigint ELSE 0::bigint END AS commission_amount,
+        CASE WHEN p.status = 'succeeded' THEN o.vendor_payout::bigint ELSE 0::bigint END AS vendor_payout
  FROM payments p JOIN orders o ON o.id=p.order_id JOIN users u ON u.id=o.user_id
  JOIN stores s ON s.id=o.store_id
  UNION ALL
- SELECT r.id::text, 'refund', r.amount, COALESCE(r.provider_ref,r.reason),
-        r.status::text, COALESCE(u.full_name,''), s.name, r.created_at
+ SELECT 'refund:' || r.id::text, 'refund', r.amount, COALESCE(r.provider_ref,r.reason),
+        r.status::text, COALESCE(u.full_name,''), s.name, r.created_at,
+        0::bigint, 0::bigint, r.amount::bigint, 0::bigint, 0::bigint
  FROM refunds r JOIN orders o ON o.id=r.order_id JOIN users u ON u.id=o.user_id
  JOIN stores s ON s.id=o.store_id
  UNION ALL
- SELECT p.public_id::text, 'payout', p.amount, COALESCE(p.bank_reference,p.public_id::text),
-        p.status::text, '', COALESCE(s.name,v.business_name), COALESCE(p.paid_at,p.created_at)
+ SELECT 'payout:' || p.public_id::text, 'payout', p.amount, COALESCE(p.bank_reference,p.public_id::text),
+        p.status::text, '', COALESCE(s.name,v.business_name), COALESCE(p.paid_at,p.created_at),
+        0::bigint, 0::bigint, p.amount::bigint, 0::bigint, p.amount::bigint
  FROM payout_requests p JOIN vendors v ON v.id=p.vendor_id
  LEFT JOIN stores s ON s.id=p.store_id
  WHERE p.status='paid'
  UNION ALL
- SELECT vs.public_id::text, 'subscription', vs.price_paid, sp.code,
+ SELECT 'subscription:' || vs.public_id::text, 'subscription', vs.price_paid, sp.code,
         vs.status::text, COALESCE(owner.full_name,''), v.business_name,
-        COALESCE(vs.starts_at,vs.created_at)
+        COALESCE(vs.starts_at,vs.created_at),
+        0::bigint, 0::bigint, vs.price_paid::bigint, 0::bigint, 0::bigint
  FROM vendor_subscriptions vs JOIN subscription_plans sp ON sp.id=vs.plan_id
  JOIN vendors v ON v.id=vs.vendor_id JOIN users owner ON owner.id=v.owner_user_id
  WHERE vs.status='active'
@@ -438,7 +453,8 @@ WHERE ($1='' OR t.id ILIKE '%'||$1||'%' OR t.type ILIKE '%'||$1||'%' OR t.refere
 		return nil, 0, err
 	}
 	rows, err := r.pool.Query(ctx, unionSQL+`
-SELECT id,type,amount,reference,status,customer_name,store_name,created_at
+SELECT id,type,amount,reference,status,customer_name,store_name,created_at,
+       items_total,service_fee,total_amount,commission_amount,vendor_payout
 FROM transactions t
 WHERE ($1='' OR t.id ILIKE '%'||$1||'%' OR t.type ILIKE '%'||$1||'%' OR t.reference ILIKE '%'||$1||'%' OR t.customer_name ILIKE '%'||$1||'%' OR t.store_name ILIKE '%'||$1||'%')
 ORDER BY created_at DESC LIMIT $2 OFFSET $3`, search, limit, (page-1)*limit)
@@ -450,10 +466,10 @@ ORDER BY created_at DESC LIMIT $2 OFFSET $3`, search, limit, (page-1)*limit)
 	for rows.Next() {
 		var item model.AdminTransaction
 		if err := rows.Scan(&item.ID, &item.Type, &item.Amount, &item.Reference, &item.Status,
-			&item.CustomerName, &item.StoreName, &item.CompletedAt); err != nil {
+			&item.CustomerName, &item.StoreName, &item.CompletedAt,
+			&item.ItemsTotal, &item.ServiceFee, &item.TotalAmount, &item.CommissionAmount, &item.VendorPayout); err != nil {
 			return nil, 0, err
 		}
-		item.TotalAmount = item.Amount
 		items = append(items, item)
 	}
 	return items, total, rows.Err()
@@ -624,14 +640,22 @@ VALUES($1,$2,$3) ON CONFLICT(category_id) DO UPDATE SET commission_rate=EXCLUDED
 	return r.GetCommission(ctx)
 }
 
-func (r *adminPanelRepository) ListTickets(ctx context.Context, status, search string, page, limit int) ([]model.AdminTicket, int, error) {
+func (r *adminPanelRepository) ListTickets(ctx context.Context, status, search string, page, limit int) ([]model.AdminTicket, int, model.AdminTicketSummary, error) {
+	var summary model.AdminTicketSummary
+	if err := r.pool.QueryRow(ctx, `
+SELECT COUNT(*) FILTER (WHERE status = 'open')::int,
+       COUNT(*) FILTER (WHERE status = 'in_progress')::int,
+       COUNT(*) FILTER (WHERE status = 'resolved')::int
+FROM support_tickets`).Scan(&summary.Open, &summary.InProgress, &summary.Resolved); err != nil {
+		return nil, 0, summary, err
+	}
 	var total int
 	if err := r.pool.QueryRow(ctx, `
 SELECT count(*) FROM support_tickets t JOIN users u ON u.id=t.user_id
 WHERE ($1='' OR t.status::text=$1)
 AND ($2='' OR t.subject ILIKE '%'||$2||'%' ESCAPE E'\\' OR t.body ILIKE '%'||$2||'%' ESCAPE E'\\'
  OR COALESCE(u.full_name,'') ILIKE '%'||$2||'%' ESCAPE E'\\' OR COALESCE(u.phone,'') ILIKE '%'||$2||'%' ESCAPE E'\\')`, status, search).Scan(&total); err != nil {
-		return nil, 0, err
+		return nil, 0, summary, err
 	}
 	rows, err := r.pool.Query(ctx, `
 SELECT t.public_id::text, COALESCE(u.full_name,''), t.subject,t.body,t.status::text,t.created_at,t.updated_at
@@ -641,18 +665,18 @@ AND ($2='' OR t.subject ILIKE '%'||$2||'%' ESCAPE E'\\' OR t.body ILIKE '%'||$2|
  OR COALESCE(u.full_name,'') ILIKE '%'||$2||'%' ESCAPE E'\\' OR COALESCE(u.phone,'') ILIKE '%'||$2||'%' ESCAPE E'\\')
 ORDER BY t.created_at DESC,t.id DESC LIMIT $3 OFFSET $4`, status, search, limit, (page-1)*limit)
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, summary, err
 	}
 	defer rows.Close()
 	items := make([]model.AdminTicket, 0)
 	for rows.Next() {
 		var item model.AdminTicket
 		if err := rows.Scan(&item.ID, &item.UserName, &item.Subject, &item.Body, &item.Status, &item.CreatedAt, &item.UpdatedAt); err != nil {
-			return nil, 0, err
+			return nil, 0, summary, err
 		}
 		items = append(items, item)
 	}
-	return items, total, rows.Err()
+	return items, total, summary, rows.Err()
 }
 
 func (r *adminPanelRepository) GetTicket(ctx context.Context, id string) (*model.AdminTicket, error) {

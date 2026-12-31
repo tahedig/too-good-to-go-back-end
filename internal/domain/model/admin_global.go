@@ -84,6 +84,7 @@ type AdminOrderDetail struct {
 	DeliveryStatus  string
 	CancelDeadline  *time.Time
 	CustomerID      string
+	CustomerName    string
 	CreatedAt       time.Time
 }
 

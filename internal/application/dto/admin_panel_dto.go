@@ -89,5 +89,11 @@ type AdminPlanListResponse = AdminPageResponse[model.AdminPlan]
 type AdminSubscriptionListResponse = AdminPageResponse[model.AdminSubscription]
 type AdminTransactionListResponse = AdminPageResponse[model.AdminTransaction]
 type AdminSettlementListResponse = AdminPageResponse[model.AdminSettlement]
-type AdminTicketListResponse = AdminPageResponse[model.AdminTicket]
+type AdminTicketListResponse struct {
+	Items   []model.AdminTicket      `json:"items"`
+	Total   int                      `json:"total"`
+	Page    int                      `json:"page"`
+	Limit   int                      `json:"limit"`
+	Summary model.AdminTicketSummary `json:"summary"`
+}
 type AdminActivityListResponse = AdminPageResponse[model.AdminActivity]

@@ -17,82 +17,50 @@ const docTemplate = `{
     "paths": {
         "/account/notifications": {
             "get": {
-                "summary": "List the signed-in account's delivered in-app notifications",
-                "tags": [
-                    "account"
-                ],
-                "produces": [
-                    "application/json"
-                ],
                 "security": [
                     {
                         "BearerAuth": []
                     }
                 ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "account"
+                ],
+                "summary": "List the signed-in account's delivered in-app notifications",
                 "parameters": [
                     {
-                        "name": "page",
-                        "in": "query",
                         "type": "integer",
-                        "default": 1,
-                        "minimum": 1
+                        "description": "Page number (default 1)",
+                        "name": "page",
+                        "in": "query"
                     },
                     {
-                        "name": "limit",
-                        "in": "query",
                         "type": "integer",
-                        "default": 20,
-                        "minimum": 1,
-                        "maximum": 50
+                        "description": "Page size, 1-50 (default 20)",
+                        "name": "limit",
+                        "in": "query"
                     }
                 ],
                 "responses": {
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "type": "object",
-                            "properties": {
-                                "items": {
-                                    "type": "array",
-                                    "items": {
-                                        "type": "object",
-                                        "properties": {
-                                            "id": {
-                                                "type": "string"
-                                            },
-                                            "kind": {
-                                                "type": "string"
-                                            },
-                                            "title": {
-                                                "type": "string"
-                                            },
-                                            "body": {
-                                                "type": "string"
-                                            },
-                                            "order_id": {
-                                                "type": "string"
-                                            },
-                                            "created_at": {
-                                                "type": "string",
-                                                "format": "date-time"
-                                            }
-                                        }
-                                    }
-                                },
-                                "page": {
-                                    "type": "integer"
-                                },
-                                "has_more": {
-                                    "type": "boolean"
-                                }
-                            }
+                            "$ref": "#/definitions/dto.AccountNotificationListResponse"
                         }
                     },
                     "400": {
-                        "description": "Invalid pagination"
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
                     },
                     "401": {
-                        "description": "Authentication required"
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
                     }
                 }
             }
@@ -209,6 +177,12 @@ const docTemplate = `{
                         "description": "Filter by report status (pending, reviewed, rejected)",
                         "name": "status",
                         "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Filter by store public UUID",
+                        "name": "store_id",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -246,6 +220,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
+                "description": "Save a required note and close a pending report. With reviewed status, delete_comment=true also permanently removes the comment, likes, and vendor reply in the same transaction. The report snapshot remains visible to admins and the store owner.",
                 "consumes": [
                     "application/json"
                 ],
@@ -321,6 +296,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
+                "description": "status accepts active, suspended, or inactive (alias for suspended). Summary returns {total, active, suspended}.",
                 "produces": [
                     "application/json"
                 ],
@@ -336,6 +312,11 @@ const docTemplate = `{
                         "in": "query"
                     },
                     {
+                        "enum": [
+                            "active",
+                            "suspended",
+                            "inactive"
+                        ],
                         "type": "string",
                         "description": "Customer status",
                         "name": "status",
@@ -568,6 +549,127 @@ const docTemplate = `{
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/model.AdminCommission"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/finance/overview": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Finance overview (admin)",
+                "parameters": [
+                    {
+                        "enum": [
+                            "week",
+                            "month",
+                            "quarter"
+                        ],
+                        "type": "string",
+                        "default": "month",
+                        "description": "Reporting period",
+                        "name": "period",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/model.AdminFinanceOverview"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/finance/plans/{id}": {
+            "patch": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Update subscription plan (admin)",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Plan ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Plan update fields",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.AdminPlanUpdateRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.AdminPlanResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/finance/reports": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Finance report (admin)",
+                "parameters": [
+                    {
+                        "enum": [
+                            "week",
+                            "month",
+                            "quarter"
+                        ],
+                        "type": "string",
+                        "default": "month",
+                        "description": "Reporting period",
+                        "name": "period",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/model.AdminFinanceReport"
                         }
                     }
                 }
@@ -953,6 +1055,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
+                "description": "payment_status values: initiated, succeeded, failed (or null if no payment exists). delivery_status values: pending, ready_for_pickup, delivered, not_delivered. cancel_deadline is ISO 8601 with timezone or null.",
                 "produces": [
                     "application/json"
                 ],
@@ -1115,7 +1218,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Filters stores by status, category, city, and accepts_orders. Deleted stores are excluded unless include_deleted=true. Limit defaults to 20 and is capped at 50.",
+                "description": "Filters stores by approval status (pending, approved, rejected, suspended), category, city, and accepts_orders (maps to is_active). Deleted stores are excluded unless include_deleted=true. Limit defaults to 20 and is capped at 50.",
                 "produces": [
                     "application/json"
                 ],
@@ -1131,6 +1234,12 @@ const docTemplate = `{
                         "in": "query"
                     },
                     {
+                        "enum": [
+                            "pending",
+                            "approved",
+                            "rejected",
+                            "suspended"
+                        ],
                         "type": "string",
                         "description": "Approval status",
                         "name": "status",
@@ -1788,6 +1897,63 @@ const docTemplate = `{
                         "description": "Not Found",
                         "schema": {
                             "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/support/tickets": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin"
+                ],
+                "summary": "List support tickets (admin)",
+                "parameters": [
+                    {
+                        "enum": [
+                            "open",
+                            "in_progress",
+                            "resolved"
+                        ],
+                        "type": "string",
+                        "description": "Filter by ticket status",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Search subject, body, user name, or phone",
+                        "name": "search",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "default": 1,
+                        "description": "1-based page",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "default": 20,
+                        "description": "Items per page (1-100)",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.AdminTicketListResponse"
                         }
                     }
                 }
@@ -5974,6 +6140,46 @@ const docTemplate = `{
         }
     },
     "definitions": {
+        "dto.AccountNotificationListResponse": {
+            "type": "object",
+            "properties": {
+                "has_more": {
+                    "type": "boolean"
+                },
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.AccountNotificationResponse"
+                    }
+                },
+                "page": {
+                    "type": "integer"
+                }
+            }
+        },
+        "dto.AccountNotificationResponse": {
+            "type": "object",
+            "properties": {
+                "body": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "kind": {
+                    "type": "string"
+                },
+                "order_id": {
+                    "type": "string"
+                },
+                "title": {
+                    "type": "string"
+                }
+            }
+        },
         "dto.AdminActivityItemResponse": {
             "type": "object",
             "properties": {
@@ -6595,6 +6801,15 @@ const docTemplate = `{
         "dto.AdminOfferResponse": {
             "type": "object",
             "properties": {
+                "address": {
+                    "type": "string",
+                    "example": "خیابان ولیعصر، پلاک ۱۲"
+                },
+                "cancel_deadline": {
+                    "type": "string",
+                    "x-nullable": true,
+                    "example": "2026-10-18T14:00:00Z"
+                },
                 "category": {
                     "type": "string",
                     "example": "نانوایی"
@@ -6635,6 +6850,10 @@ const docTemplate = `{
                     "type": "string",
                     "example": "آیدا کریمی"
                 },
+                "pickup_date": {
+                    "type": "string",
+                    "example": "2026-10-18"
+                },
                 "pickup_end": {
                     "type": "string",
                     "example": "2026-10-18T19:00:00Z"
@@ -6650,6 +6869,10 @@ const docTemplate = `{
                 "quantity_total": {
                     "type": "integer",
                     "example": 5
+                },
+                "reserved_count": {
+                    "type": "integer",
+                    "example": 2
                 },
                 "status": {
                     "type": "string",
@@ -6701,6 +6924,9 @@ const docTemplate = `{
                 "customer_id": {
                     "type": "string"
                 },
+                "customer_name": {
+                    "type": "string"
+                },
                 "delivery_status": {
                     "type": "string"
                 },
@@ -6750,6 +6976,79 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "vendor_owner_name": {
+                    "type": "string"
+                }
+            }
+        },
+        "dto.AdminPlanResponse": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string"
+                },
+                "commission_percent": {
+                    "type": "number"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "duration_days": {
+                    "type": "integer"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "is_active": {
+                    "type": "boolean"
+                },
+                "max_products": {
+                    "type": "integer"
+                },
+                "max_stores": {
+                    "type": "integer"
+                },
+                "monthly_price": {
+                    "type": "integer"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "updated_at": {
+                    "type": "string"
+                }
+            }
+        },
+        "dto.AdminPlanUpdateRequest": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string"
+                },
+                "commission_percent": {
+                    "type": "number"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "duration_days": {
+                    "type": "integer"
+                },
+                "is_active": {
+                    "type": "boolean"
+                },
+                "max_products": {
+                    "type": "integer"
+                },
+                "max_stores": {
+                    "type": "integer"
+                },
+                "monthly_price": {
+                    "type": "integer"
+                },
+                "name": {
                     "type": "string"
                 }
             }
@@ -6828,9 +7127,7 @@ const docTemplate = `{
             ],
             "properties": {
                 "delete_comment": {
-                    "type": "boolean",
-                    "default": false,
-                    "description": "Permanently delete the comment when status is reviewed. Report history is retained."
+                    "type": "boolean"
                 },
                 "review_note": {
                     "type": "string"
@@ -7048,6 +7345,29 @@ const docTemplate = `{
                 "open_time": {
                     "type": "string",
                     "example": "08:00"
+                }
+            }
+        },
+        "dto.AdminTicketListResponse": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.AdminTicket"
+                    }
+                },
+                "limit": {
+                    "type": "integer"
+                },
+                "page": {
+                    "type": "integer"
+                },
+                "summary": {
+                    "$ref": "#/definitions/model.AdminTicketSummary"
+                },
+                "total": {
+                    "type": "integer"
                 }
             }
         },
@@ -8320,8 +8640,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "comment_deleted": {
-                    "type": "boolean",
-                    "description": "Whether the original comment is currently deleted."
+                    "type": "boolean"
                 },
                 "comment_id": {
                     "type": "string"
@@ -8330,8 +8649,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "delete_comment": {
-                    "type": "boolean",
-                    "description": "Whether this review requested comment deletion."
+                    "type": "boolean"
                 },
                 "id": {
                     "type": "string"
@@ -9895,6 +10213,96 @@ const docTemplate = `{
                 }
             }
         },
+        "model.AdminFinanceDaily": {
+            "type": "object",
+            "properties": {
+                "commission": {
+                    "type": "integer"
+                },
+                "date": {
+                    "type": "string"
+                },
+                "gross_sales": {
+                    "type": "integer"
+                }
+            }
+        },
+        "model.AdminFinanceOverview": {
+            "type": "object",
+            "properties": {
+                "active_subscriptions": {
+                    "type": "integer"
+                },
+                "completed_orders": {
+                    "type": "integer"
+                },
+                "daily_revenue": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.AdminFinanceDaily"
+                    }
+                },
+                "gross_revenue": {
+                    "type": "integer"
+                },
+                "pending_settlement_count": {
+                    "type": "integer"
+                },
+                "pending_settlements": {
+                    "type": "integer"
+                },
+                "period": {
+                    "type": "string"
+                },
+                "period_end": {
+                    "type": "string"
+                },
+                "period_start": {
+                    "type": "string"
+                },
+                "platform_commission": {
+                    "type": "integer"
+                },
+                "vendor_payouts": {
+                    "type": "integer"
+                }
+            }
+        },
+        "model.AdminFinanceReport": {
+            "type": "object",
+            "properties": {
+                "daily_revenue": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.AdminFinanceDaily"
+                    }
+                },
+                "gross_sales": {
+                    "type": "integer"
+                },
+                "payouts_paid": {
+                    "type": "integer"
+                },
+                "payouts_pending": {
+                    "type": "integer"
+                },
+                "period": {
+                    "type": "string"
+                },
+                "period_end": {
+                    "type": "string"
+                },
+                "period_start": {
+                    "type": "string"
+                },
+                "platform_commission": {
+                    "type": "integer"
+                },
+                "refunds": {
+                    "type": "integer"
+                }
+            }
+        },
         "model.AdminSettings": {
             "type": "object",
             "properties": {
@@ -10031,6 +10439,20 @@ const docTemplate = `{
                 },
                 "created_at": {
                     "type": "string"
+                }
+            }
+        },
+        "model.AdminTicketSummary": {
+            "type": "object",
+            "properties": {
+                "in_progress": {
+                    "type": "integer"
+                },
+                "open": {
+                    "type": "integer"
+                },
+                "resolved": {
+                    "type": "integer"
                 }
             }
         }

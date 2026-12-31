@@ -106,6 +106,7 @@ type AdminOrderDetailResponse struct {
 	DeliveryStatus  string                         `json:"delivery_status"`
 	CancelDeadline  *time.Time                     `json:"cancel_deadline"`
 	CustomerID      string                         `json:"customer_id"`
+	CustomerName    string                         `json:"customer_name"`
 	CreatedAt       time.Time                      `json:"created_at"`
 }
 

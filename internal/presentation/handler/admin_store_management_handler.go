@@ -23,12 +23,12 @@ func NewAdminStoreManagementHandler(svc serviceinterface.AdminStoreManagementSer
 
 // ListStores godoc
 // @Summary      List and search stores (admin)
-// @Description  Filters stores by status, category, city, and accepts_orders. Deleted stores are excluded unless include_deleted=true. Limit defaults to 20 and is capped at 50.
+// @Description  Filters stores by approval status (pending, approved, rejected, suspended), category, city, and accepts_orders (maps to is_active). Deleted stores are excluded unless include_deleted=true. Limit defaults to 20 and is capped at 50.
 // @Tags         admin
 // @Produce      json
 // @Security     BearerAuth
 // @Param        search query string false "Search store name, slug, city, or owner"
-// @Param        status query string false "Approval status"
+// @Param        status query string false "Approval status" Enums(pending,approved,rejected,suspended)
 // @Param        category_id query int false "Category ID"
 // @Param        city query string false "Exact city filter"
 // @Param        accepts_orders query bool false "Order acceptance filter"

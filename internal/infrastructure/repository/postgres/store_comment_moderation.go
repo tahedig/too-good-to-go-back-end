@@ -78,21 +78,23 @@ func (r *storeCommentRepository) ListReportsForOwner(ctx context.Context, storeI
 	return page, err
 }
 
-func (r *storeCommentRepository) ListReportsForAdmin(ctx context.Context, status string, limit int, offset int64) (model.StoreCommentReportPage, error) {
+func (r *storeCommentRepository) ListReportsForAdmin(ctx context.Context, storeID, status string, limit int, offset int64) (model.StoreCommentReportPage, error) {
 	var page model.StoreCommentReportPage
 	err := pgx.BeginTxFunc(ctx, r.pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
 		if err := tx.QueryRow(ctx, `
 			SELECT count(*)
 			FROM store_comment_reports rep
-			WHERE ($1 = '' OR rep.status = $1)`, status).Scan(&page.TotalCount); err != nil {
+			WHERE ($1 = '' OR rep.store_public_id = $1::uuid)
+			  AND ($2 = '' OR rep.status = $2)`, storeID, status).Scan(&page.TotalCount); err != nil {
 			return err
 		}
 
 		rows, err := tx.Query(ctx, `
 			SELECT `+storeCommentReportColumns+storeCommentReportJoins+`
-			WHERE ($1 = '' OR rep.status = $1)
+			WHERE ($1 = '' OR rep.store_public_id = $1::uuid)
+			  AND ($2 = '' OR rep.status = $2)
 			ORDER BY rep.created_at DESC, rep.public_id DESC
-			LIMIT $2 OFFSET $3`, status, limit, offset)
+			LIMIT $3 OFFSET $4`, storeID, status, limit, offset)
 		if err != nil {
 			return err
 		}

@@ -56,6 +56,16 @@ func (h *adminPanelHandler) CreatePlan(c *gin.Context) {
 	c.JSON(http.StatusCreated, toAdminPlanResponse(*result))
 }
 
+// UpdatePlan updates a subscription plan. Setting is_active=false safely deactivates the plan without affecting existing subscriptions.
+// @Summary Update subscription plan (admin)
+// @Tags admin
+// @Accept json
+// @Produce json
+// @Security BearerAuth
+// @Param id path int true "Plan ID"
+// @Param body body dto.AdminPlanUpdateRequest true "Plan update fields"
+// @Success 200 {object} dto.AdminPlanResponse
+// @Router /admin/finance/plans/{id} [patch]
 func (h *adminPanelHandler) UpdatePlan(c *gin.Context) {
 	id, err := strconv.ParseInt(c.Param("id"), 10, 16)
 	if err != nil || id < 1 {
@@ -112,6 +122,14 @@ func (h *adminPanelHandler) ApproveSubscriptionUpgrade(c *gin.Context) {
 	c.JSON(http.StatusOK, result)
 }
 
+// GetFinanceOverview returns finance KPIs and date window (period_start, period_end) for week/month/quarter.
+// @Summary Finance overview (admin)
+// @Tags admin
+// @Produce json
+// @Security BearerAuth
+// @Param period query string false "Reporting period" Enums(week,month,quarter) default(month)
+// @Success 200 {object} model.AdminFinanceOverview
+// @Router /admin/finance/overview [get]
 func (h *adminPanelHandler) GetFinanceOverview(c *gin.Context) {
 	result, err := h.svc.GetFinanceOverview(c.Request.Context(), c.Query("period"))
 	if err != nil {
@@ -122,6 +140,14 @@ func (h *adminPanelHandler) GetFinanceOverview(c *gin.Context) {
 	c.JSON(http.StatusOK, result)
 }
 
+// GetFinanceReport returns detailed finance report and date window (period_start, period_end) for week/month/quarter.
+// @Summary Finance report (admin)
+// @Tags admin
+// @Produce json
+// @Security BearerAuth
+// @Param period query string false "Reporting period" Enums(week,month,quarter) default(month)
+// @Success 200 {object} model.AdminFinanceReport
+// @Router /admin/finance/reports [get]
 func (h *adminPanelHandler) GetFinanceReport(c *gin.Context) {
 	result, err := h.svc.GetFinanceReport(c.Request.Context(), c.Query("period"))
 	if err != nil {
@@ -258,6 +284,17 @@ func (h *adminPanelHandler) SetCommission(c *gin.Context) {
 	c.JSON(http.StatusOK, result)
 }
 
+// ListTickets returns paginated support tickets with global status summary counts (unaffected by status filter).
+// @Summary List support tickets (admin)
+// @Tags admin
+// @Produce json
+// @Security BearerAuth
+// @Param status query string false "Filter by ticket status" Enums(open,in_progress,resolved)
+// @Param search query string false "Search subject, body, user name, or phone"
+// @Param page query int false "1-based page" default(1)
+// @Param limit query int false "Items per page (1-100)" default(20)
+// @Success 200 {object} dto.AdminTicketListResponse
+// @Router /admin/support/tickets [get]
 func (h *adminPanelHandler) ListTickets(c *gin.Context) {
 	page, limit, ok := readAdminPage(c)
 	if !ok {

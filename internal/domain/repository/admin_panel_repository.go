@@ -26,7 +26,7 @@ type AdminPanelRepository interface {
 	ReviewSettlement(context.Context, string, string, string, string, model.AdminAudit) (*model.AdminSettlement, error)
 	GetCommission(context.Context) (*model.AdminCommission, error)
 	SetCommission(context.Context, *float64, []model.AdminCommissionOverride, model.AdminAudit) (*model.AdminCommission, error)
-	ListTickets(context.Context, string, string, int, int) ([]model.AdminTicket, int, error)
+	ListTickets(context.Context, string, string, int, int) ([]model.AdminTicket, int, model.AdminTicketSummary, error)
 	GetTicket(context.Context, string) (*model.AdminTicket, error)
 	UpdateTicket(context.Context, string, string, string, model.AdminAudit) (*model.AdminTicket, error)
 	ListSettings(context.Context) (*model.AdminSettings, error)

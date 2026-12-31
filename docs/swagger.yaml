@@ -1,5 +1,31 @@
 basePath: /
 definitions:
+  dto.AccountNotificationListResponse:
+    properties:
+      has_more:
+        type: boolean
+      items:
+        items:
+          $ref: '#/definitions/dto.AccountNotificationResponse'
+        type: array
+      page:
+        type: integer
+    type: object
+  dto.AccountNotificationResponse:
+    properties:
+      body:
+        type: string
+      created_at:
+        type: string
+      id:
+        type: string
+      kind:
+        type: string
+      order_id:
+        type: string
+      title:
+        type: string
+    type: object
   dto.AdminActivityItemResponse:
     properties:
       action:
@@ -415,6 +441,13 @@ definitions:
     type: object
   dto.AdminOfferResponse:
     properties:
+      address:
+        example: خیابان ولیعصر، پلاک ۱۲
+        type: string
+      cancel_deadline:
+        example: "2026-10-18T14:00:00Z"
+        type: string
+        x-nullable: true
       category:
         example: نانوایی
         type: string
@@ -445,6 +478,9 @@ definitions:
       owner_name:
         example: آیدا کریمی
         type: string
+      pickup_date:
+        example: "2026-10-18"
+        type: string
       pickup_end:
         example: "2026-10-18T19:00:00Z"
         type: string
@@ -456,6 +492,9 @@ definitions:
         type: integer
       quantity_total:
         example: 5
+        type: integer
+      reserved_count:
+        example: 2
         type: integer
       status:
         example: active
@@ -491,6 +530,8 @@ definitions:
         type: string
       customer_id:
         type: string
+      customer_name:
+        type: string
       delivery_status:
         type: string
       final_total:
@@ -524,6 +565,54 @@ definitions:
       vendor_name:
         type: string
       vendor_owner_name:
+        type: string
+    type: object
+  dto.AdminPlanResponse:
+    properties:
+      code:
+        type: string
+      commission_percent:
+        type: number
+      created_at:
+        type: string
+      description:
+        type: string
+      duration_days:
+        type: integer
+      id:
+        type: integer
+      is_active:
+        type: boolean
+      max_products:
+        type: integer
+      max_stores:
+        type: integer
+      monthly_price:
+        type: integer
+      name:
+        type: string
+      updated_at:
+        type: string
+    type: object
+  dto.AdminPlanUpdateRequest:
+    properties:
+      code:
+        type: string
+      commission_percent:
+        type: number
+      description:
+        type: string
+      duration_days:
+        type: integer
+      is_active:
+        type: boolean
+      max_products:
+        type: integer
+      max_stores:
+        type: integer
+      monthly_price:
+        type: integer
+      name:
         type: string
     type: object
   dto.AdminProfileResponse:
@@ -574,7 +663,8 @@ definitions:
     type: object
   dto.AdminReviewCommentReportRequest:
     properties:
-      delete_comment: {"type": "boolean", "default": false, "description": "Permanently delete the comment when status is reviewed. Report history is retained."}
+      delete_comment:
+        type: boolean
       review_note:
         type: string
       status:
@@ -733,6 +823,21 @@ definitions:
       open_time:
         example: "08:00"
         type: string
+    type: object
+  dto.AdminTicketListResponse:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/model.AdminTicket'
+        type: array
+      limit:
+        type: integer
+      page:
+        type: integer
+      summary:
+        $ref: '#/definitions/model.AdminTicketSummary'
+      total:
+        type: integer
     type: object
   dto.AdminTicketUpdateRequest:
     properties:
@@ -1627,17 +1732,19 @@ definitions:
     type: object
   dto.StoreCommentReportItemResponse:
     properties:
-      delete_comment: {"type": "boolean", "description": "Whether this review requested comment deletion."}
-      comment_deleted: {"type": "boolean", "description": "Whether the original comment is currently deleted."}
       comment_author_display_name:
         type: string
         x-nullable: true
       comment_body:
         type: string
+      comment_deleted:
+        type: boolean
       comment_id:
         type: string
       created_at:
         type: string
+      delete_comment:
+        type: boolean
       id:
         type: string
       reason:
@@ -2726,6 +2833,65 @@ definitions:
       default_percent:
         type: number
     type: object
+  model.AdminFinanceDaily:
+    properties:
+      commission:
+        type: integer
+      date:
+        type: string
+      gross_sales:
+        type: integer
+    type: object
+  model.AdminFinanceOverview:
+    properties:
+      active_subscriptions:
+        type: integer
+      completed_orders:
+        type: integer
+      daily_revenue:
+        items:
+          $ref: '#/definitions/model.AdminFinanceDaily'
+        type: array
+      gross_revenue:
+        type: integer
+      pending_settlement_count:
+        type: integer
+      pending_settlements:
+        type: integer
+      period:
+        type: string
+      period_end:
+        type: string
+      period_start:
+        type: string
+      platform_commission:
+        type: integer
+      vendor_payouts:
+        type: integer
+    type: object
+  model.AdminFinanceReport:
+    properties:
+      daily_revenue:
+        items:
+          $ref: '#/definitions/model.AdminFinanceDaily'
+        type: array
+      gross_sales:
+        type: integer
+      payouts_paid:
+        type: integer
+      payouts_pending:
+        type: integer
+      period:
+        type: string
+      period_end:
+        type: string
+      period_start:
+        type: string
+      platform_commission:
+        type: integer
+      refunds:
+        type: integer
+    type: object
   model.AdminSettings:
     properties:
       cancel_window_hours:
@@ -2817,6 +2983,15 @@ definitions:
       created_at:
         type: string
     type: object
+  model.AdminTicketSummary:
+    properties:
+      in_progress:
+        type: integer
+      open:
+        type: integer
+      resolved:
+        type: integer
+    type: object
 info:
   contact: {}
   description: REST API for the Too Good To Go application.
@@ -2824,7 +2999,36 @@ info:
   version: "1.0"
 paths:
   /account/notifications:
-    get: {"summary": "List the signed-in account's delivered in-app notifications", "tags": ["account"], "produces": ["application/json"], "security": [{"BearerAuth": []}], "parameters": [{"name": "page", "in": "query", "type": "integer", "default": 1, "minimum": 1}, {"name": "limit", "in": "query", "type": "integer", "default": 20, "minimum": 1, "maximum": 50}], "responses": {"200": {"description": "OK", "schema": {"type": "object", "properties": {"items": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "kind": {"type": "string"}, "title": {"type": "string"}, "body": {"type": "string"}, "order_id": {"type": "string"}, "created_at": {"type": "string", "format": "date-time"}}}}, "page": {"type": "integer"}, "has_more": {"type": "boolean"}}}}, "400": {"description": "Invalid pagination"}, "401": {"description": "Authentication required"}}}
+    get:
+      parameters:
+      - description: Page number (default 1)
+        in: query
+        name: page
+        type: integer
+      - description: Page size, 1-50 (default 20)
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.AccountNotificationListResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List the signed-in account's delivered in-app notifications
+      tags:
+      - account
   /account/preferences:
     get:
       description: Customers receive {notifications_enabled, pickup_reminders_enabled}.
@@ -2892,6 +3096,10 @@ paths:
         in: query
         name: status
         type: string
+      - description: Filter by store public UUID
+        in: query
+        name: store_id
+        type: string
       produces:
       - application/json
       responses:
@@ -2920,6 +3128,10 @@ paths:
     patch:
       consumes:
       - application/json
+      description: Save a required note and close a pending report. With reviewed
+        status, delete_comment=true also permanently removes the comment, likes, and
+        vendor reply in the same transaction. The report snapshot remains visible
+        to admins and the store owner.
       parameters:
       - description: Report UUID
         in: path
@@ -2966,12 +3178,18 @@ paths:
       - admin-moderation
   /admin/customers:
     get:
+      description: status accepts active, suspended, or inactive (alias for suspended).
+        Summary returns {total, active, suspended}.
       parameters:
       - description: Search customer name or phone
         in: query
         name: search
         type: string
       - description: Customer status
+        enum:
+        - active
+        - suspended
+        - inactive
         in: query
         name: status
         type: string
@@ -3128,6 +3346,82 @@ paths:
       security:
       - BearerAuth: []
       summary: Update commission settings (admin)
+      tags:
+      - admin
+  /admin/finance/overview:
+    get:
+      parameters:
+      - default: month
+        description: Reporting period
+        enum:
+        - week
+        - month
+        - quarter
+        in: query
+        name: period
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/model.AdminFinanceOverview'
+      security:
+      - BearerAuth: []
+      summary: Finance overview (admin)
+      tags:
+      - admin
+  /admin/finance/plans/{id}:
+    patch:
+      consumes:
+      - application/json
+      parameters:
+      - description: Plan ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Plan update fields
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/dto.AdminPlanUpdateRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.AdminPlanResponse'
+      security:
+      - BearerAuth: []
+      summary: Update subscription plan (admin)
+      tags:
+      - admin
+  /admin/finance/reports:
+    get:
+      parameters:
+      - default: month
+        description: Reporting period
+        enum:
+        - week
+        - month
+        - quarter
+        in: query
+        name: period
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/model.AdminFinanceReport'
+      security:
+      - BearerAuth: []
+      summary: Finance report (admin)
       tags:
       - admin
   /admin/finance/settlements/{id}/complete:
@@ -3366,6 +3660,9 @@ paths:
       - admin
   /admin/orders/{id}:
     get:
+      description: 'payment_status values: initiated, succeeded, failed (or null if
+        no payment exists). delivery_status values: pending, ready_for_pickup, delivered,
+        not_delivered. cancel_deadline is ISO 8601 with timezone or null.'
       parameters:
       - description: Order public id
         in: path
@@ -3466,7 +3763,8 @@ paths:
       - admin
   /admin/stores:
     get:
-      description: Filters stores by status, category, city, and accepts_orders. Deleted
+      description: Filters stores by approval status (pending, approved, rejected,
+        suspended), category, city, and accepts_orders (maps to is_active). Deleted
         stores are excluded unless include_deleted=true. Limit defaults to 20 and
         is capped at 50.
       parameters:
@@ -3475,6 +3773,11 @@ paths:
         name: search
         type: string
       - description: Approval status
+        enum:
+        - pending
+        - approved
+        - rejected
+        - suspended
         in: query
         name: status
         type: string
@@ -3911,6 +4214,43 @@ paths:
       security:
       - BearerAuth: []
       summary: Get store seller subscription (admin)
+      tags:
+      - admin
+  /admin/support/tickets:
+    get:
+      parameters:
+      - description: Filter by ticket status
+        enum:
+        - open
+        - in_progress
+        - resolved
+        in: query
+        name: status
+        type: string
+      - description: Search subject, body, user name, or phone
+        in: query
+        name: search
+        type: string
+      - default: 1
+        description: 1-based page
+        in: query
+        name: page
+        type: integer
+      - default: 20
+        description: Items per page (1-100)
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.AdminTicketListResponse'
+      security:
+      - BearerAuth: []
+      summary: List support tickets (admin)
       tags:
       - admin
   /admin/support/tickets/{id}/reply:

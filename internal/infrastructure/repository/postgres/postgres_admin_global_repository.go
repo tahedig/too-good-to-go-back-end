@@ -72,7 +72,11 @@ WHERE o.deleted_at IS NULL AND s.deleted_at IS NULL
 SELECT o.public_id::text, s.public_id::text, s.name, COALESCE(u.full_name, ''),
        COALESCE(oc.name_fa, sc.name_fa, ''), o.title, o.description, o.offer_type::text,
        o.image_url, o.original_price, o.discount_price, o.quantity_total, o.quantity_available,
-       o.status::text, (o.status = 'active'), o.pickup_start, o.pickup_end, o.created_at
+       (SELECT COALESCE(SUM(oi.quantity), 0)::int
+        FROM order_items oi JOIN orders oo ON oo.id = oi.order_id
+        WHERE oi.offer_id = o.id AND oo.status IN ('pending_payment', 'paid', 'ready')),
+       o.status::text, (o.status = 'active'), COALESCE(s.address_line, ''),
+       o.pickup_start, o.pickup_end, o.cancellation_deadline, o.created_at
 `+where+`
 ORDER BY o.created_at DESC, o.id DESC
 LIMIT $4 OFFSET $5`, q.Status, q.Search, q.CategoryID, q.Limit, offset)
@@ -86,7 +90,9 @@ LIMIT $4 OFFSET $5`, q.Status, q.Search, q.CategoryID, q.Limit, offset)
 			&item.ID, &item.StoreID, &item.StoreName, &item.OwnerName, &item.Category,
 			&item.Title, &item.Description, &item.OfferType, &item.ImageURL,
 			&item.OriginalPrice, &item.DiscountPrice, &item.QuantityTotal, &item.QuantityAvailable,
-			&item.Status, &item.IsActive, &item.PickupStart, &item.PickupEnd, &item.CreatedAt,
+			&item.ReservedCount,
+			&item.Status, &item.IsActive, &item.Address, &item.PickupStart, &item.PickupEnd,
+			&item.CancelDeadline, &item.CreatedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -274,7 +280,7 @@ SELECT o.public_id::text, o.status::text,
        COALESCE(owner.full_name, ''),
        (SELECT first_oi.unit_price FROM order_items first_oi WHERE first_oi.order_id=o.id ORDER BY first_oi.id LIMIT 1),
        (SELECT COALESCE(SUM(first_oi.unit_original_price*first_oi.quantity),0) FROM order_items first_oi WHERE first_oi.order_id=o.id),
-       o.total_amount, p.status::text, u.public_id::text, o.created_at,
+       o.total_amount, p.status::text, u.public_id::text, COALESCE(u.full_name, ''), o.created_at,
        (SELECT MIN(off.cancellation_deadline) FROM order_items oi2 JOIN offers off ON off.id=oi2.offer_id
         WHERE oi2.order_id=o.id)
 FROM orders o
@@ -289,7 +295,7 @@ WHERE o.public_id = $1::uuid`, id).Scan(
 		&item.ID, &item.Status, &item.OfferID, &item.OfferTitle,
 		&item.Quantity, &item.StoreID, &item.StoreName, &item.VendorID,
 		&item.VendorName, &item.VendorOwnerName, &item.UnitPrice, &item.OriginalTotal,
-		&item.FinalTotal, &item.PaymentStatus, &item.CustomerID, &item.CreatedAt,
+		&item.FinalTotal, &item.PaymentStatus, &item.CustomerID, &item.CustomerName, &item.CreatedAt,
 		&item.CancelDeadline,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -339,7 +345,7 @@ SELECT u.public_id::text, COALESCE(u.full_name, ''), COALESCE(u.phone, ''), u.av
        COUNT(o.id)::int,
        COUNT(o.id) FILTER (WHERE o.status = 'completed')::int,
        COUNT(o.id) FILTER (WHERE o.status IN ('cancelled', 'expired'))::int,
-       COALESCE(SUM(o.total_amount) FILTER (WHERE o.status NOT IN ('cancelled', 'expired')), 0)::bigint
+       COALESCE(SUM(o.total_amount) FILTER (WHERE o.status IN ('paid', 'ready', 'completed', 'no_show')), 0)::bigint
 FROM users u
 JOIN user_roles ur ON ur.user_id = u.id
 JOIN roles role ON role.id = ur.role_id AND role.code = 'customer'
