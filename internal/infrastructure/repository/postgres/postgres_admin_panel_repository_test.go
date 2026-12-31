@@ -219,9 +219,66 @@ func TestPostgresAdminFinanceWindowsAndTehranMidnight(t *testing.T) {
 		t.Fatalf("daily series mismatch: gross=%d commission=%d zeroDays=%d report=%+v",
 			dailyGross, dailyCommission, zeroSalesDays, report)
 	}
+	if !report.PeriodStart.Equal(firstDay) || !report.PeriodEnd.Equal(tomorrow) ||
+		!overview.PeriodStart.Equal(firstDay) || !overview.PeriodEnd.Equal(tomorrow) {
+		t.Fatalf("period bounds mismatch: report=[%s, %s) overview=[%s, %s) want=[%s, %s)",
+			report.PeriodStart, report.PeriodEnd, overview.PeriodStart, overview.PeriodEnd, firstDay, tomorrow)
+	}
 	if report.DailyRevenue[0].Date != firstDay.Format("2006-01-02") ||
 		report.DailyRevenue[len(report.DailyRevenue)-1].Date != today.Format("2006-01-02") {
 		t.Fatalf("daily bounds: first=%s last=%s", report.DailyRevenue[0].Date, report.DailyRevenue[len(report.DailyRevenue)-1].Date)
+	}
+}
+
+func TestPostgresAdminTransactionsFailedRetryCommission(t *testing.T) {
+	f := newAdminPGFixture(t)
+	ctx := context.Background()
+	repo := NewAdminPanelRepository(f.pool)
+	now := time.Now().UTC()
+
+	orderID, _ := f.order(f.customerID, f.storeID, "paid", 50000, now)
+	if _, err := f.pool.Exec(ctx, `UPDATE orders SET commission_amount=5000, vendor_payout=45000 WHERE id=$1`, orderID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(ctx, `
+INSERT INTO payments (order_id, provider, authority, amount, status, created_at)
+VALUES ($1, 'zarinpal', 'auth-fail', 50000, 'failed', $2)`, orderID, now.Add(-2*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(ctx, `
+INSERT INTO payments (order_id, provider, authority, provider_ref, amount, status, paid_at, created_at)
+VALUES ($1, 'zarinpal', 'auth-ok', 'ref-ok', 50000, 'succeeded', $2, $2)`, orderID, now.Add(-time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+
+	items, total, err := repo.ListTransactions(ctx, "", 1, 20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if total != 2 || len(items) != 2 {
+		t.Fatalf("expected 2 payment rows, got total=%d len=%d", total, len(items))
+	}
+	if items[0].ID == items[1].ID {
+		t.Fatalf("expected unique transaction IDs, both were %q", items[0].ID)
+	}
+
+	var sawFailed, sawSucceeded bool
+	for _, tx := range items {
+		switch tx.Status {
+		case "failed":
+			sawFailed = true
+			if tx.CommissionAmount != 0 || tx.VendorPayout != 0 {
+				t.Fatalf("failed payment must have 0 commission and payout, got commission=%d payout=%d", tx.CommissionAmount, tx.VendorPayout)
+			}
+		case "succeeded":
+			sawSucceeded = true
+			if tx.CommissionAmount != 5000 || tx.VendorPayout != 45000 {
+				t.Fatalf("succeeded payment commission/payout mismatch: commission=%d payout=%d", tx.CommissionAmount, tx.VendorPayout)
+			}
+		}
+	}
+	if !sawFailed || !sawSucceeded {
+		t.Fatalf("expected both failed and succeeded payment rows, got %+v", items)
 	}
 }
 

@@ -352,7 +352,7 @@ func (r *adminPanelRepository) GetFinanceReport(ctx context.Context, period stri
 	report := &model.AdminFinanceReport{Period: period, DailyRevenue: []model.AdminFinanceDaily{}}
 	if err := r.pool.QueryRow(ctx, `
 SELECT ((now() AT TIME ZONE 'Asia/Tehran')::date - ($1::int - 1))::timestamp AT TIME ZONE 'Asia/Tehran',
-       (((now() AT TIME ZONE 'Asia/Tehran')::date + 1)::timestamp AT TIME ZONE 'Asia/Tehran') - interval '1 second'`,
+       ((now() AT TIME ZONE 'Asia/Tehran')::date + 1)::timestamp AT TIME ZONE 'Asia/Tehran'`,
 		days).Scan(&report.PeriodStart, &report.PeriodEnd); err != nil {
 		return nil, err
 	}
@@ -418,8 +418,9 @@ WITH transactions AS (
         p.status::text AS status, COALESCE(u.full_name,'') AS customer_name,
         s.name AS store_name, COALESCE(p.paid_at,p.created_at) AS created_at,
         o.items_total::bigint AS items_total, o.service_fee::bigint AS service_fee,
-        o.total_amount::bigint AS total_amount, o.commission_amount::bigint AS commission_amount,
-        o.vendor_payout::bigint AS vendor_payout
+        o.total_amount::bigint AS total_amount,
+        CASE WHEN p.status = 'succeeded' THEN o.commission_amount::bigint ELSE 0::bigint END AS commission_amount,
+        CASE WHEN p.status = 'succeeded' THEN o.vendor_payout::bigint ELSE 0::bigint END AS vendor_payout
  FROM payments p JOIN orders o ON o.id=p.order_id JOIN users u ON u.id=o.user_id
  JOIN stores s ON s.id=o.store_id
  UNION ALL
